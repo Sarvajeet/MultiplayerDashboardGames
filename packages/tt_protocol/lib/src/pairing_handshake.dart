@@ -43,7 +43,6 @@ final class ProtocolPairingHandshake {
       StreamController<Envelope>();
   StreamSubscription<Envelope>? _subscription;
   Timer? _challengeTimer;
-  int _outgoingSequence = 0;
   bool _busy = false;
   bool _authenticated = false;
   bool _handedOff = false;
@@ -161,12 +160,11 @@ final class ProtocolPairingHandshake {
     ProtocolBody body, {
     required int acknowledgement,
   }) =>
-      peer.send(Envelope(
+      peer.sendNext(
         protocolMajor: protocolMajor,
-        sequence: ++_outgoingSequence,
         acknowledgement: acknowledgement,
         body: body,
-      ));
+      );
 
   /// Closes an unpaired connection. After a successful handoff, the caller
   /// owns the peer and should close it through the session gateway instead.
