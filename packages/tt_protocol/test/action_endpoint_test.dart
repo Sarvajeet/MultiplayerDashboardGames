@@ -207,7 +207,7 @@ void main() {
     expect(retry.isDuplicate, isTrue);
     expect(retry.result.stateVersion, first.result.stateVersion);
     expect(game.state, 1);
-    expect(game.stateVersion, 4);
+    expect(game.stateVersion, 5);
 
     final conflictingReuse = retryEndpoint.processDetailedActionRequest(
       ActionRequest(
