@@ -19,6 +19,7 @@ The `shared-game-engine` branch contains a tested pure-Dart foundation.
 | `packages/tt_shedding` | Configurable shedding-family engine with UNO-style and classic-eights deck recipes |
 | `packages/tt_transport` | Binary WebSocket host/client transport with frame limits and optional TLS certificate validation |
 | `packages/tt_protocol` | Versioned Protocol Buffers, integrated TLS-first table host, board/controller session hub, privacy-filtered fanout and challenge-based pairing/resume |
+| `packages/tt_trick_taking` | Shared follow-suit/trump/trick-resolution engine for future Call Break, Hearts and Spades configurations |
 
 The WebSocket transport and versioned protocol packages are now in place.
 The integrated `ProtocolTableHost` assembles the TLS-first WebSocket pairing
@@ -56,6 +57,9 @@ their configuration, rule differences, scoring and presentation.
   authoritative sessions and privacy-aware event routing.
 - `tt_shedding`: one shedding engine with pluggable deck definitions. Colour
   Clash and Eight Switch are two configurations of that same engine.
+- `tt_trick_taking`: one configurable engine for dealing, follow-suit legality,
+  trump resolution and trick counts. It is the foundation for future Call
+  Break, Hearts and Spades scoring/bidding configurations.
 - `tt_transport`: binary WebSocket host/client connections with bounded
   frames and a certificate-validation hook for pinned TLS connections.
 - `tt_protocol`: versioned Protocol Buffers schema and Dart wire codec, typed
@@ -70,7 +74,7 @@ This is an engine foundation, not yet a playable networked Flutter app. See
 
 ## Development
 
-All four packages are Dart packages and have no Flutter dependency.
+All five packages are Dart packages and have no Flutter dependency.
 
 ```powershell
 cd packages/tt_engine
@@ -92,9 +96,14 @@ cd ../tt_protocol
 dart pub get
 dart analyze
 dart test
+
+cd ../tt_trick_taking
+dart pub get
+dart analyze
+dart test
 ```
 
-GitHub Actions runs dependency resolution, analysis and tests for all four
+GitHub Actions runs dependency resolution, analysis and tests for all five
 packages on pushes to `shared-game-engine` and on pull requests.
 
 The host must provide a cryptographically secure seed to `SeededRng`. The RNG
@@ -106,7 +115,8 @@ cryptographic random-number generator.
 1. Stabilise shared contracts, reusable primitives, session lifecycle and privacy.
 2. Prove family reuse with more shedding configurations without forking the engine.
 3. Add shared party/clue mechanics and build Codebreakers as the first party title.
-4. Implement trick-taking once, then add Call Break, Hearts and Spades as variants.
+4. Extend the trick-taking engine with reusable bidding and scoring strategies,
+   then add Call Break, Hearts and Spades as configurations.
 5. Add QR/deep-link invite UI, certificate provisioning and durable session-token storage.
 6. Add the game-agnostic cloud relay and reconnect snapshots.
 7. Build the shared Flutter TV/tablet board and private phone controller.
