@@ -270,10 +270,13 @@ final class SheddingGame
       'cardsPerPlayer',
       fallback: rules.cardsPerPlayer,
     );
-    if (cardsPerPlayer < 1 || cardsPerPlayer * seats.length >= 108) {
-      throw ArgumentError('cardsPerPlayer is outside the supported range.');
+    if (cardsPerPlayer < 1) {
+      throw ArgumentError('cardsPerPlayer must be at least one.');
     }
     final cards = deck.createDeck();
+    if (cardsPerPlayer * seats.length >= cards.length) {
+      throw ArgumentError('Not enough cards in this deck for the selected seats.');
+    }
     _shuffle(cards, rng);
     final hands = <SeatId, List<SheddingCard>>{
       for (final seat in seats)
@@ -381,7 +384,7 @@ final class SheddingGame
     SeatId? winner;
 
     if (action is DrawSheddingCard) {
-      _refillDrawPile(drawPile, discardPile);
+      _refillDrawPile(drawPile, discardPile, rng);
       final card = drawPile.isEmpty ? null : drawPile.removeLast();
       if (card != null) hands[seat]!.add(card);
       if (pendingDraw > 0) {
@@ -522,10 +525,12 @@ final class SheddingGame
   void _refillDrawPile(
     List<SheddingCard> drawPile,
     List<SheddingCard> discardPile,
+    GameRng rng,
   ) {
     if (drawPile.isNotEmpty || discardPile.length <= 1) return;
     final top = discardPile.removeLast();
     drawPile.addAll(discardPile);
+    _shuffle(drawPile, rng);
     discardPile
       ..clear()
       ..add(top);
