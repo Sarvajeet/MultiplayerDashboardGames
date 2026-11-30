@@ -39,10 +39,17 @@ discard-pile recycling. The `tt_transport` package provides binary WebSocket
 host/client connections, bounded frames and a certificate-validation hook for
 pinned TLS. The new `tt_protocol` package defines the versioned
 `tabletop.v1.Envelope` schema, a Dart protobuf-wire codec, typed peer and
-`AuthoritativeActionEndpoint`. The endpoint binds a peer to a player identity
-that must already have been authenticated by the pairing/session layer. It
-decodes an `ActionRequest`, delegates to `AuthoritativeGameSession` and returns
-an `ActionResult` with the authoritative version and rejection reason.
+`AuthoritativeActionEndpoint`, `ProtocolSessionProjector` and
+`ProtocolSessionGateway`. The endpoint binds a peer to a player identity that
+must already have been authenticated by the pairing/session layer. It decodes
+an `ActionRequest`, delegates to `AuthoritativeGameSession` and returns an
+`ActionResult` with the authoritative version and rejection reason. The
+projector builds two separate snapshot shapes: a public board view with no
+private data or legal actions, and a controller view containing that seat's
+private view and legal actions. It filters public, board-only and seat-private
+events before the game-specific event encoder sees them. The gateway sends an
+initial snapshot, applies controller actions, returns receipts and filtered
+events, refreshes the snapshot, and answers heartbeat and snapshot requests.
 
 A server or trusted host process must authenticate the supplied player identity
 before constructing the action endpoint; the coordinator is not a network
@@ -50,8 +57,9 @@ security boundary by itself. The protocol schema and Dart codec are kept
 alongside one another and share protobuf wire encoding, with unknown fields
 skipped for forward compatibility. Plain `ws://` is used by loopback tests.
 Production LAN sessions must supply a TLS server context and validate the
-paired host certificate on the client. LAN pairing, token rotation, cloud relay,
-durable snapshots and the Flutter clients are still follow-on work.
+paired host certificate on the client. The current gateway is a transport-level
+session coordinator, not a pairing system: LAN pairing, token rotation, cloud
+relay, durable snapshots and the Flutter clients are still follow-on work.
 
 ## Initial families
 
