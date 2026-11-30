@@ -132,6 +132,6 @@ final class AuthoritativeActionEndpoint<S, A, PV, IV> {
     _closed = true;
     await _subscription?.cancel();
     await Future.wait(_inFlight.toList());
-    if (!_errors.isClosed) await _errors.close();
+    if (!_errors.isClosed) unawaited(_errors.close());
   }
 }
