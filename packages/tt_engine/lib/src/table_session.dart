@@ -350,7 +350,8 @@ final class AuthoritativeGameSession<S, A, PV, IV> {
       );
     }
     final seat = table.seatForPlayer(playerId);
-    if (seat == null) {
+    if (seat == null ||
+        seat.connectionStatus != PlayerConnectionStatus.connected) {
       return GameActionReceipt(
         accepted: false,
         stateVersion: stateVersion,
