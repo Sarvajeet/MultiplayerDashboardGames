@@ -508,7 +508,7 @@ final class ProtocolPeer {
     _closed = true;
     await _subscription.cancel();
     await transport.close(code: code, reason: reason);
-    if (!_incoming.isClosed) await _incoming.close();
+    if (!_incoming.isClosed) unawaited(_incoming.close());
   }
 
   void _finish() {
