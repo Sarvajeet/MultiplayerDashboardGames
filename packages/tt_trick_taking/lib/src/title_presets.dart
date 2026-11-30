@@ -1,0 +1,124 @@
+import 'package:tt_engine/tt_engine.dart';
+
+import 'scoring.dart';
+import 'trick_taking_game.dart';
+
+/// A named title configuration composed from the shared trick-taking engine
+/// and a scoring strategy. It is not a separate game implementation.
+final class TrickTakingTitlePreset {
+  const TrickTakingTitlePreset({
+    required this.info,
+    required this.game,
+    required this.scoring,
+  });
+
+  final GameInfo info;
+  final TrickTakingGame game;
+  final TrickScoringStrategy scoring;
+
+  /// Scores a completed round using the configured title strategy.
+  ///
+  /// [existingBags] carries Spades bag state across rounds.
+  TrickScoreResult scoreCompletedRound(
+    TrickTakingState state, {
+    Map<SeatId, int> existingBags = const {},
+  }) {
+    if (!state.isFinished) {
+      throw StateError('The round must be finished before it can be scored.');
+    }
+    if (state.seats.length < info.minPlayers ||
+        state.seats.length > info.maxPlayers) {
+      throw ArgumentError('The round player count does not match this title.');
+    }
+    return scoring.score(
+      TrickRoundResult.fromState(
+        state,
+        existingBags: existingBags,
+      ),
+    );
+  }
+
+  /// Four-player Call Break starter configuration. Spades are trump,
+  /// bids remain hidden, and successful overtricks score 0.1 each.
+  factory TrickTakingTitlePreset.callBreak() {
+    const info = GameInfo(
+      id: 'call-break',
+      name: 'Call Break',
+      version: 1,
+      minPlayers: 4,
+      maxPlayers: 4,
+      tags: {'cards', 'trick-taking', 'bidding'},
+    );
+    return TrickTakingTitlePreset(
+      info: info,
+      game: TrickTakingGame(
+        gameInfo: info,
+        rules: const TrickTakingRules(
+          trumpSuit: CardSuit.spades,
+          mustFollowSuit: true,
+          requireBids: true,
+          minimumBid: 1,
+          maximumBid: 13,
+          revealBids: false,
+        ),
+      ),
+      scoring: const ContractBidScoring(
+        pointsPerBid: 1,
+        pointsPerOvertrick: 0.1,
+      ),
+    );
+  }
+
+  /// Four-player individual-contract Spades starter configuration.
+  /// Partnership scoring and nil-bid rules remain future extensions.
+  factory TrickTakingTitlePreset.spades() {
+    const info = GameInfo(
+      id: 'spades',
+      name: 'Spades',
+      version: 1,
+      minPlayers: 4,
+      maxPlayers: 4,
+      tags: {'cards', 'trick-taking', 'bidding', 'trump'},
+    );
+    return TrickTakingTitlePreset(
+      info: info,
+      game: TrickTakingGame(
+        gameInfo: info,
+        rules: const TrickTakingRules(
+          trumpSuit: CardSuit.spades,
+          mustFollowSuit: true,
+          requireBids: true,
+          minimumBid: 0,
+          maximumBid: 13,
+          revealBids: true,
+        ),
+      ),
+      scoring: const SpadesBidScoring(),
+    );
+  }
+
+  /// Four-player Hearts starter configuration with penalty scoring.
+  /// Passing, broken-hearts leads and first-trick restrictions remain
+  /// title-specific mechanics to add on top of the shared trick engine.
+  factory TrickTakingTitlePreset.hearts() {
+    const info = GameInfo(
+      id: 'hearts',
+      name: 'Hearts',
+      version: 1,
+      minPlayers: 4,
+      maxPlayers: 4,
+      tags: {'cards', 'trick-taking', 'penalty-scoring'},
+    );
+    return TrickTakingTitlePreset(
+      info: info,
+      game: TrickTakingGame(
+        gameInfo: info,
+        rules: const TrickTakingRules(
+          mustFollowSuit: true,
+          requireBids: false,
+        ),
+      ),
+      scoring: const HeartsPenaltyScoring(),
+    );
+  }
+}
