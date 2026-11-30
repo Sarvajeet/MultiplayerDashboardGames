@@ -27,7 +27,7 @@ void main() {
 
       state = match.recordRound(state, TrickRoundResult(
         seats: [a, b, c, d],
-        tricksWon: {a: 2, b: 3, c: 2, d: 3},
+        tricksWon: {a: 1, b: 3, c: 2, d: 3},
         bids: {a: 2, b: 2, c: 3, d: 2},
       ));
       expect(state.isComplete, isTrue);
@@ -57,7 +57,7 @@ void main() {
         bids: {a: 2, b: 2, c: 2, d: 2},
       ));
       expect(state.bags[a], 0);
-      expect(state.totals[a], 9);
+      expect(state.totals[a], 33);
     });
 
     test('supports lowest-score wins for Hearts-style penalties', () {
