@@ -84,9 +84,14 @@ wire encoding, with unknown fields skipped for forward compatibility. Plain
 `ws://` is used by loopback tests. Production clients must validate the paired
 host certificate using the TLS certificate-validation hook. Certificate
 provisioning, QR issuance UI, token persistence, cloud relay, durable game
-snapshots and Flutter clients remain follow-on work. The table host is a tested
-Dart integration layer, not a complete Flutter host/controller application or
-production deployment configuration.
+snapshots and Flutter clients remain follow-on work. The table host is a Dart integration layer, not a complete Flutter
+host/controller application or production deployment configuration. The
+session hub shares a bounded action-idempotency cache across all peer gateways:
+exact retries from a player return the original action receipt without mutating
+the game again or rebroadcasting animation events. Reusing an action id with a
+different base version or payload is rejected. The cache is in-memory and
+bounded (512 recent requests by default); durable idempotency across a host
+restart belongs with the future session/event-log persistence layer.
 
 ## Initial families
 
