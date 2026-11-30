@@ -7,3 +7,6 @@ library tt_engine;
 export 'src/game_contract.dart';
 export 'src/models.dart';
 export 'src/rng.dart';
+
+export 'src/card_primitives.dart';
+export 'src/table_session.dart';
