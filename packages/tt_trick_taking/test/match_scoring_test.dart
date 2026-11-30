@@ -3,10 +3,10 @@ import 'package:tt_engine/tt_engine.dart';
 import 'package:tt_trick_taking/tt_trick_taking.dart';
 
 void main() {
-  const a = SeatId('a');
-  const b = SeatId('b');
-  const c = SeatId('c');
-  const d = SeatId('d');
+  const a = 'a';
+  const b = 'b';
+  const c = 'c';
+  const d = 'd';
 
   group('TrickMatch', () {
     test('accumulates Call Break-style scores and ends at round limit', () {
