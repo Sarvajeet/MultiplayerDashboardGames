@@ -1,0 +1,13 @@
+name: tt_trick_taking
+description: Reusable trick-taking card game family engine for Tabletop.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  tt_engine:
+    path: ../tt_engine
+
+dev_dependencies:
+  test: ^1.25.8
