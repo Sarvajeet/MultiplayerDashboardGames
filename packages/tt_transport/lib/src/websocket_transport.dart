@@ -107,7 +107,7 @@ final class WebSocketHost {
         onConnection(connection);
       } catch (_) {
         await connection.close(
-          code: WebSocket.internalServerError,
+          code: WebSocketStatus.internalServerError,
           reason: 'Connection handler failed',
         );
       }
@@ -195,7 +195,7 @@ final class _IoWebSocketConnection implements TransportConnection {
     this.onClosed,
     this.httpClient,
   }) {
-    _subscription = _socket.listen(
+    _socket.listen(
       _onFrame,
       onError: (Object error, StackTrace stackTrace) {
         if (!_messages.isClosed) _messages.addError(error, stackTrace);
@@ -213,7 +213,6 @@ final class _IoWebSocketConnection implements TransportConnection {
   final void Function()? onClosed;
   final StreamController<Uint8List> _messages =
       StreamController<Uint8List>();
-  late final StreamSubscription<dynamic> _subscription;
   bool _closed = false;
 
   @override
