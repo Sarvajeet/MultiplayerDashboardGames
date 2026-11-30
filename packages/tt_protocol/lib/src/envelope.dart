@@ -549,14 +549,39 @@ final class ProtocolPeer {
   late final StreamController<Envelope> _incoming;
   late final StreamSubscription<Uint8List> _subscription;
   final Completer<void> _done = Completer<void>();
+  int _lastSentSequence = 0;
   bool _closed = false;
 
   Stream<Envelope> get messages => _incoming.stream;
   Future<void> get done => _done.future;
   bool get isOpen => !_closed && transport.isOpen;
+  int get lastSentSequence => _lastSentSequence;
 
-  Future<void> send(Envelope envelope) =>
-      transport.send(EnvelopeCodec.encode(envelope));
+  /// Sends a caller-numbered envelope and advances the local sequence floor.
+  Future<void> send(Envelope envelope) {
+    if (envelope.sequence > _lastSentSequence) {
+      _lastSentSequence = envelope.sequence;
+    }
+    return transport.send(EnvelopeCodec.encode(envelope));
+  }
+
+  /// Allocates the next sequence for this connection's outbound stream.
+  ///
+  /// Handshake and gameplay share the same ProtocolPeer, so sequence numbers
+  /// remain monotonic when ownership moves from pairing to the session gateway.
+  Future<void> sendNext({
+    required int protocolMajor,
+    required int acknowledgement,
+    required ProtocolBody body,
+  }) {
+    final sequence = ++_lastSentSequence;
+    return send(Envelope(
+      protocolMajor: protocolMajor,
+      sequence: sequence,
+      acknowledgement: acknowledgement,
+      body: body,
+    ));
+  }
 
   void _onMessage(Uint8List bytes) {
     try {
