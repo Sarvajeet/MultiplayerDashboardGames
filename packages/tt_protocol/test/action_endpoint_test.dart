@@ -156,10 +156,18 @@ void main() {
 
     try {
       final initialVersion = game.stateVersion;
-      final acceptedReply = client.messages
-          .where((message) => message.body is ActionResult)
-          .map((message) => message.body as ActionResult)
-          .first;
+      final acceptedReply = Completer<ActionResult>();
+      final staleReply = Completer<ActionResult>();
+      final replySubscription = client.messages.listen((message) {
+        final body = message.body;
+        if (body is ActionResult) {
+          if (!acceptedReply.isCompleted) {
+            acceptedReply.complete(body);
+          } else if (!staleReply.isCompleted) {
+            staleReply.complete(body);
+          }
+        }
+      });
       await client.send(Envelope(
         protocolMajor: 1,
         sequence: 1,
@@ -171,16 +179,14 @@ void main() {
         ),
       ));
 
-      final success = await acceptedReply.timeout(const Duration(seconds: 3));
+      final success = await acceptedReply.future.timeout(
+        const Duration(seconds: 3),
+      );
       expect(success.clientActionId, 'increment-1');
       expect(success.accepted, isTrue);
       expect(success.stateVersion, initialVersion + 1);
       expect(game.state, 1);
 
-      final staleReply = client.messages
-          .where((message) => message.body is ActionResult)
-          .map((message) => message.body as ActionResult)
-          .first;
       await client.send(Envelope(
         protocolMajor: 1,
         sequence: 2,
@@ -192,12 +198,15 @@ void main() {
         ),
       ));
 
-      final rejected = await staleReply.timeout(const Duration(seconds: 3));
+      final rejected = await staleReply.future.timeout(
+        const Duration(seconds: 3),
+      );
       expect(rejected.accepted, isFalse);
       expect(rejected.reasonCode, RejectReason.staleVersion.name);
       expect(game.state, 1);
     } finally {
       await endpoint.close();
+      await replySubscription.cancel();
       await client.close();
       await server.close();
     }
