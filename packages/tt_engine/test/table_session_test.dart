@@ -250,6 +250,45 @@ void main() {
       expect(closed.reason, RejectReason.stageClosed);
     });
 
+
+    test('blocks actions from disconnected seats until they reconnect', () {
+      final game = AuthoritativeGameSession<int, _Action, int, String>.start(
+        lobby: _readyLobby(),
+        definition: _TinyGame(),
+        seed: 9,
+        nowEpochMs: 104,
+      );
+      game.table = game.table.setConnectionStatus(
+        playerId: 'player-host',
+        connectionStatus: PlayerConnectionStatus.disconnected,
+        nowEpochMs: 105,
+      );
+      final disconnectedVersion = game.stateVersion;
+
+      final blocked = game.submitAction(
+        playerId: 'player-host',
+        expectedVersion: disconnectedVersion,
+        action: _Action.increment,
+        nowEpochMs: 105,
+      );
+      expect(blocked.accepted, isFalse);
+      expect(blocked.reason, RejectReason.invalidSeat);
+      expect(game.stateVersion, disconnectedVersion);
+
+      game.table = game.table.setConnectionStatus(
+        playerId: 'player-host',
+        connectionStatus: PlayerConnectionStatus.connected,
+        nowEpochMs: 106,
+      );
+      final resumed = game.submitAction(
+        playerId: 'player-host',
+        expectedVersion: game.stateVersion,
+        action: _Action.increment,
+        nowEpochMs: 107,
+      );
+      expect(resumed.accepted, isTrue);
+    });
+
     test('routes public, board and seat-private events separately', () {
       final events = <GameEvent<Object?>>[
         const GameEvent<Object?>(
