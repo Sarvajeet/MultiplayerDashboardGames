@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:tt_engine/tt_engine.dart';
-import 'package:tt_transport/tt_transport.dart';
 
 import 'action_endpoint.dart';
 import 'envelope.dart';
