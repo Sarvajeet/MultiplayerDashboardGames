@@ -347,7 +347,9 @@ final class TrickTakingGame
 
     if (state.phase == TrickTakingPhase.passing) {
       if (state.passSelections.containsKey(seat)) return const [];
-      return [SubmitPassCards(const [])];
+      return _cardCombinations(state.hands[seat]!, rules.passCards)
+          .map((cards) => SubmitPassCards(cards.map((card) => card.id)))
+          .toList(growable: false);
     }
 
     if (state.phase == TrickTakingPhase.bidding) {
@@ -672,4 +674,24 @@ Map<SeatId, int> _completeNonNegativeCounts(
   return Map.unmodifiable({
     for (final seat in seatList) seat: values[seat] ?? 0,
   });
+}
+
+List<List<TrickCard>> _cardCombinations(List<TrickCard> cards, int count) {
+  if (count == 0) return const [[]];
+  if (count > cards.length) return const [];
+  final result = <List<TrickCard>>[];
+  void visit(int start, List<TrickCard> selected) {
+    if (selected.length == count) {
+      result.add(List.unmodifiable(selected));
+      return;
+    }
+    final remaining = count - selected.length;
+    for (var i = start; i <= cards.length - remaining; i++) {
+      selected.add(cards[i]);
+      visit(i + 1, selected);
+      selected.removeLast();
+    }
+  }
+  visit(0, []);
+  return result;
 }
