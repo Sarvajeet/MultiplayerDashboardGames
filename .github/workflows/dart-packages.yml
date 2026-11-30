@@ -1,0 +1,37 @@
+name: Dart package checks
+
+on:
+  push:
+    branches: [shared-game-engine]
+    paths:
+      - 'packages/**'
+      - '.github/workflows/dart-packages.yml'
+  pull_request:
+    paths:
+      - 'packages/**'
+      - '.github/workflows/dart-packages.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - packages/tt_engine
+          - packages/tt_shedding
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - name: Resolve dependencies
+        run: dart pub get
+      - name: Analyze
+        run: dart analyze
+      - name: Run tests
+        run: dart test
