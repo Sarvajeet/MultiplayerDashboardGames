@@ -25,7 +25,9 @@ The integrated `ProtocolTableHost` assembles the TLS-first WebSocket pairing
 server and shared session hub. It issues one-time seat invites, authenticates
 phone controllers, attaches them automatically, and fans accepted actions out
 as audience-filtered events and refreshed snapshots. All views converge on the
-same state version without exposing another seat's private data. Pairing uses a
+same state version without exposing another seat's private data. A bounded,
+table-wide idempotency cache makes retries safe across reconnects, returning
+the original receipt without applying the same move twice. Pairing uses a
 nonce/HMAC-SHA256 Challenge/Hello/Welcome handshake and rotating resume tokens.
 The pairing registry is currently in-memory; certificate provisioning, QR UI,
 relay, persistence and Flutter clients remain follow-on work.
