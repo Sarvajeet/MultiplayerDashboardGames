@@ -15,7 +15,7 @@ The `shared-game-engine` branch contains a tested pure-Dart foundation.
 |---|---|
 | `ARCHITECTURE.md` | Product and technical architecture |
 | `docs/GAME_FAMILIES.md` | Reuse strategy and game-family roadmap |
-| `packages/tt_engine` | Shared contracts, deterministic RNG, card/deck/hand/pile primitives, lobby sessions, host-authoritative versioned actions and event privacy routing |
+| `packages/tt_engine` | Shared contracts, deterministic RNG, card/deck/hand/pile primitives, lobby sessions, host-authoritative versioned actions, event privacy routing, grid/hex/track boards, tokens and deterministic dice |
 | `packages/tt_shedding` | Configurable shedding-family engine with UNO-style and classic-eights deck recipes |
 | `packages/tt_transport` | Binary WebSocket host/client transport with frame limits and optional TLS certificate validation |
 
