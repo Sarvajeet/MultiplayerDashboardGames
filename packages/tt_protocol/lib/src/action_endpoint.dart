@@ -1,0 +1,108 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:tt_engine/tt_engine.dart';
+
+import 'envelope.dart';
+
+typedef ProtocolActionDecoder<A> = A Function(Uint8List payload);
+
+/// Bridges authenticated protocol peers to the shared authoritative runtime.
+///
+/// The caller must bind [playerId] only after validating pairing/session
+/// credentials. This endpoint is deliberately not an authentication service.
+final class AuthoritativeActionEndpoint<S, A, PV, IV> {
+  AuthoritativeActionEndpoint({
+    required this.peer,
+    required this.session,
+    required this.playerId,
+    required this.decodeAction,
+    required this.nowEpochMs,
+    this.protocolMajor = 1,
+  }) {
+    if (playerId.isEmpty) throw ArgumentError('playerId cannot be empty.');
+    if (protocolMajor < 1) throw ArgumentError.value(protocolMajor);
+  }
+
+  final ProtocolPeer peer;
+  final AuthoritativeGameSession<S, A, PV, IV> session;
+  final String playerId;
+  final ProtocolActionDecoder<A> decodeAction;
+  final int Function() nowEpochMs;
+  final int protocolMajor;
+
+  final StreamController<Object> _errors = StreamController<Object>();
+  StreamSubscription<Envelope>? _subscription;
+  Future<void> _pending = Future<void>.value();
+  int _outgoingSequence = 0;
+  bool _closed = false;
+
+  Stream<Object> get errors => _errors.stream;
+  bool get isStarted => _subscription != null;
+  bool get isClosed => _closed;
+
+  void start() {
+    if (_closed) throw StateError('Endpoint is closed.');
+    if (_subscription != null) throw StateError('Endpoint already started.');
+    _subscription = peer.messages.listen(
+      (envelope) {
+        // Serialize commands: two frames with the same base version must not
+        // both pass a version check because async work overlapped.
+        _pending = _pending.then((_) => _handle(envelope)).catchError(
+          (Object error, StackTrace stackTrace) {
+            if (!_errors.isClosed) _errors.add(error);
+          },
+        );
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (!_errors.isClosed) _errors.add(error);
+      },
+    );
+  }
+
+  Future<void> _handle(Envelope envelope) async {
+    if (_closed || envelope.body is! ActionRequest) return;
+    final request = envelope.body as ActionRequest;
+    ActionResult result;
+
+    try {
+      final action = decodeAction(request.action);
+      final receipt = session.submitAction(
+        playerId: playerId,
+        expectedVersion: request.baseVersion,
+        action: action,
+        nowEpochMs: nowEpochMs(),
+      );
+      result = ActionResult(
+        clientActionId: request.clientActionId,
+        stateVersion: receipt.stateVersion,
+        accepted: receipt.accepted,
+        reasonCode: receipt.reason?.name ?? '',
+        message: receipt.message ?? '',
+      );
+    } catch (_) {
+      result = ActionResult(
+        clientActionId: request.clientActionId,
+        stateVersion: session.stateVersion,
+        accepted: false,
+        reasonCode: 'invalidActionPayload',
+        message: 'The action payload could not be decoded.',
+      );
+    }
+
+    await peer.send(Envelope(
+      protocolMajor: protocolMajor,
+      sequence: ++_outgoingSequence,
+      acknowledgement: envelope.sequence,
+      body: result,
+    ));
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await _subscription?.cancel();
+    await _pending;
+    if (!_errors.isClosed) await _errors.close();
+  }
+}
