@@ -30,10 +30,10 @@ void main() {
       expect(state.drawPile.length + state.discardPile.length +
           state.hands.values.fold<int>(0, (sum, hand) => sum + hand.length), 52);
       expect(
-        state.hands.values.expand((hand) => hand).where(
-          (card) => card.number == 8,
-        ).every((card) => card.kind == CardKind.wildNumber),
-        isTrue,
+        const ClassicEightsDeck()
+            .createDeck()
+            .where((card) => card.kind == CardKind.wildNumber),
+        hasLength(4),
       );
       expect(state.topCard.kind, CardKind.number);
     });
