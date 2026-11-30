@@ -1,4 +1,5 @@
 /// Versioned binary protocol for Tabletop host and controller clients.
 library tt_protocol;
 
+export 'src/action_endpoint.dart';
 export 'src/envelope.dart';
