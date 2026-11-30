@@ -98,7 +98,7 @@ restart belongs with the future session/event-log persistence layer.
 | Family engine | Shared mechanics | Games unlocked |
 |---|---|---|
 | Shedding | Deck/deal, hand management, match predicates, draw/discard, penalties, stacking and finish detection | sUNO-style, Crazy Eights-style, Mau-Mau-style |
-| Trick-taking | Deal, bids, follow-suit, trump, trick winner, team/individual scoring | Call Break, Hearts, Spades, 29, Court Piece |
+| Trick-taking | Deal, follow-suit, trump, trick winner and trick counts (implemented); bidding and title-specific scoring strategies (next) | Call Break, Hearts, Spades, 29, Court Piece |
 | Rummy / meld | Draw/discard, sets, runs, joker rules, meld validation, deadwood scoring | Indian Rummy, Gin Rummy, Canasta-style |
 | Climbing | Combination generation, beat-or-pass, round reset, finish order | President, Big Two-style |
 | Drafting | Shared market, private picks, simultaneous reveal, pass direction, round scoring | Sushi-style drafting games |
@@ -111,6 +111,12 @@ composes those primitives; it should not create its own networking or session
 stack.
 
 ## First family implementation
+
+The new `packages/tt_trick_taking` package provides a shared deal and trick
+engine with follow-suit legality, trump resolution, trick counts, public views
+and seat-private hands. Its first slice deliberately leaves bidding and title-
+specific scoring as reusable strategy layers, rather than pretending that
+Call Break, Hearts and Spades are complete games already.
 
 The initial `packages/tt_shedding` package now has one shared turn engine and
 two deck recipes: `UnoStyleDeck` (four colours, action cards and wilds) and
