@@ -268,5 +268,50 @@ void main() {
         isEmpty,
       );
     });
+
+    test('Hearts passing transfers three selected cards to the left privately', () {
+      final game = TrickTakingTitlePreset.hearts().game;
+      var state = game.setup(GameConfig(), const ['a', 'b', 'c', 'd'], SeededRng(91));
+      expect(state.phase, TrickTakingPhase.passing);
+      final originalA = state.hands['a']!.take(3).map((card) => card.id).toList();
+      final originalB = state.hands['b']!.map((card) => card.id).toSet();
+      for (final seat in const ['a', 'b', 'c', 'd']) {
+        final ids = state.hands[seat]!.take(3).map((card) => card.id).toList();
+        final result = game.apply(state, seat, SubmitPassCards(ids), SeededRng(1));
+        expect(result, isA<Applied<TrickTakingState>>());
+        state = (result as Applied<TrickTakingState>).next;
+      }
+      expect(state.phase, TrickTakingPhase.playing);
+      expect(originalA.every((id) => state.hands['b']!.any((card) => card.id == id)), isTrue);
+      expect(state.hands['a']!.length, 13);
+      expect(state.hands['b']!.length, 13);
+      expect(state.hands['b']!.where((card) => originalB.contains(card.id)).length, 10);
+      expect(game.privateView(state, 'a').selectedToPass, isEmpty);
+    });
+
+    test('Hearts prevents leading hearts until broken and point cards on first trick', () {
+      final game = TrickTakingTitlePreset.hearts().game;
+      final state = TrickTakingState(
+        seats: const ['a', 'b', 'c', 'd'],
+        hands: {
+          'a': const [
+            TrickCard(id: 'h2', suit: CardSuit.hearts, rank: CardRank.two),
+            TrickCard(id: 'c3', suit: CardSuit.clubs, rank: CardRank.three),
+            TrickCard(id: 'sq', suit: CardSuit.spades, rank: CardRank.queen),
+          ],
+          'b': const [], 'c': const [], 'd': const [],
+        },
+        currentTrick: const [],
+        currentPlayerIndex: 0,
+        trickLeaderIndex: 0,
+        tricksWon: const {'a': 0, 'b': 0, 'c': 0, 'd': 0},
+        trumpSuit: null,
+        trickNumber: 0,
+      );
+      expect(
+        game.legalActions(state, 'a').whereType<PlayTrickCard>().map((a) => a.cardId),
+        ['c3'],
+      );
+    });
   });
 }
