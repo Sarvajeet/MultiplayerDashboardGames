@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+package tabletop.v1;
+
+message Envelope {
+  uint32 protocol_major = 1;
+  uint64 sequence = 2;
+  uint64 acknowledgement = 3;
+  oneof body {
+    Hello hello = 10;
+    Welcome welcome = 11;
+    ActionRequest action_request = 15;
+    ActionResult action_result = 16;
+    Snapshot snapshot = 17;
+    EventBatch event_batch = 18;
+    Ping ping = 19;
+    Pong pong = 20;
+    Notice notice = 22;
+    Emote emote = 23;
+    RequestSnapshot request_snapshot = 24;
+  }
+}
+
+message Hello {
+  string client_version = 1;
+  uint32 min_protocol_major = 2;
+  uint32 max_protocol_major = 3;
+  bytes pairing_proof = 4;
+}
+message Welcome {
+  string session_id = 1;
+  string seat_id = 2;
+  bytes session_token = 3;
+  uint64 state_version = 4;
+}
+message ActionRequest {
+  string client_action_id = 1;
+  uint64 base_version = 2;
+  bytes action = 3;
+  sint64 estimated_host_time_us = 4;
+}
+message ActionResult {
+  string client_action_id = 1;
+  uint64 state_version = 2;
+  bool accepted = 3;
+  string reason_code = 4;
+  string message = 5;
+}
+message Snapshot {
+  uint64 state_version = 1;
+  bytes public_view = 2;
+  bytes private_view = 3;
+  repeated bytes legal_actions = 4;
+  bytes stage = 5;
+}
+message EventBatch {
+  uint64 state_version = 1;
+  repeated bytes events = 2;
+  repeated bytes legal_actions = 3;
+  bytes stage = 4;
+}
+message Ping { uint64 timestamp_us = 1; }
+message Pong {
+  uint64 client_timestamp_us = 1;
+  uint64 host_timestamp_us = 2;
+}
+message Notice {
+  string kind = 1;
+  string localization_key = 2;
+  repeated string arguments = 3;
+}
+message Emote { string emote_id = 1; }
+message RequestSnapshot { string reason = 1; }
