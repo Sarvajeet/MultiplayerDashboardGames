@@ -74,6 +74,20 @@ void main() {
           minProtocolMajor: 1,
           maxProtocolMajor: 2,
           pairingProof: [4, 5, 6],
+          pairingTicketId: 'ticket-1',
+          challengeId: [7, 8, 9],
+        ),
+        Challenge(
+          challengeId: [1, 2, 3],
+          nonce: List<int>.generate(32, (index) => index),
+          sessionId: 'room-1',
+          protocolMajor: 1,
+        ),
+        Hello(
+          clientVersion: '0.1.0',
+          minProtocolMajor: 1,
+          maxProtocolMajor: 1,
+          sessionToken: [6, 5, 4],
         ),
         Welcome(
           sessionId: 'room-1',
