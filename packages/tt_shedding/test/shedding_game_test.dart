@@ -20,6 +20,12 @@ void main() {
       expect(a.topCard.id, b.topCard.id);
     });
 
+    test('starts from a neutral number card so no opening effect is skipped', () {
+      final game = SheddingGame();
+      final state = game.setup(GameConfig(), seats, SeededRng(123));
+      expect(state.topCard.kind, CardKind.number);
+    });
+
     test('supports per-title configuration without a new engine', () {
       final game = SheddingGame();
       final state = game.setup(
