@@ -64,11 +64,10 @@ final class AuthoritativeActionEndpoint<S, A, PV, IV> {
     );
   }
 
-  Future<void> _handle(Envelope envelope) async {
-    if (_closed || envelope.body is! ActionRequest) return;
-    final request = envelope.body as ActionRequest;
-    ActionResult result;
-
+  /// Decodes one game action and applies it through the authoritative runtime.
+  ///
+  /// Kept synchronous so state-version checks and reducers cannot overlap.
+  ActionResult processActionRequest(ActionRequest request) {
     try {
       final action = decodeAction(request.action);
       final receipt = session.submitAction(
@@ -77,7 +76,7 @@ final class AuthoritativeActionEndpoint<S, A, PV, IV> {
         action: action,
         nowEpochMs: nowEpochMs(),
       );
-      result = ActionResult(
+      return ActionResult(
         clientActionId: request.clientActionId,
         stateVersion: receipt.stateVersion,
         accepted: receipt.accepted,
@@ -85,7 +84,7 @@ final class AuthoritativeActionEndpoint<S, A, PV, IV> {
         message: receipt.message ?? '',
       );
     } catch (_) {
-      result = ActionResult(
+      return ActionResult(
         clientActionId: request.clientActionId,
         stateVersion: session.stateVersion,
         accepted: false,
@@ -93,6 +92,12 @@ final class AuthoritativeActionEndpoint<S, A, PV, IV> {
         message: 'The action payload could not be decoded.',
       );
     }
+  }
+
+  Future<void> _handle(Envelope envelope) async {
+    if (_closed || envelope.body is! ActionRequest) return;
+    final request = envelope.body as ActionRequest;
+    final result = processActionRequest(request);
 
     await peer.send(Envelope(
       protocolMajor: protocolMajor,
