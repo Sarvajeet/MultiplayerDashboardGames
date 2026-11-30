@@ -7,6 +7,17 @@ import 'envelope.dart';
 
 typedef ProtocolActionDecoder<A> = A Function(Uint8List payload);
 
+/// Result of an action request plus only the events authorized by the engine.
+final class ProtocolActionOutcome {
+  ProtocolActionOutcome({
+    required this.result,
+    Iterable<GameEvent<Object?>> events = const [],
+  }) : events = List.unmodifiable(events);
+
+  final ActionResult result;
+  final List<GameEvent<Object?>> events;
+}
+
 /// Bridges authenticated protocol peers to the shared authoritative runtime.
 ///
 /// The caller must bind [playerId] only after validating pairing/session
@@ -67,7 +78,11 @@ final class AuthoritativeActionEndpoint<S, A, PV, IV> {
   /// Decodes one game action and applies it through the authoritative runtime.
   ///
   /// Kept synchronous so state-version checks and reducers cannot overlap.
-  ActionResult processActionRequest(ActionRequest request) {
+  ActionResult processActionRequest(ActionRequest request) =>
+      processDetailedActionRequest(request).result;
+
+  /// Applies one action and preserves its audience-scoped events for projection.
+  ProtocolActionOutcome processDetailedActionRequest(ActionRequest request) {
     try {
       final action = decodeAction(request.action);
       final receipt = session.submitAction(
@@ -76,20 +91,25 @@ final class AuthoritativeActionEndpoint<S, A, PV, IV> {
         action: action,
         nowEpochMs: nowEpochMs(),
       );
-      return ActionResult(
-        clientActionId: request.clientActionId,
-        stateVersion: receipt.stateVersion,
-        accepted: receipt.accepted,
-        reasonCode: receipt.reason?.name ?? '',
-        message: receipt.message ?? '',
+      return ProtocolActionOutcome(
+        result: ActionResult(
+          clientActionId: request.clientActionId,
+          stateVersion: receipt.stateVersion,
+          accepted: receipt.accepted,
+          reasonCode: receipt.reason?.name ?? '',
+          message: receipt.message ?? '',
+        ),
+        events: receipt.events,
       );
     } catch (_) {
-      return ActionResult(
-        clientActionId: request.clientActionId,
-        stateVersion: session.stateVersion,
-        accepted: false,
-        reasonCode: 'invalidActionPayload',
-        message: 'The action payload could not be decoded.',
+      return ProtocolActionOutcome(
+        result: ActionResult(
+          clientActionId: request.clientActionId,
+          stateVersion: session.stateVersion,
+          accepted: false,
+          reasonCode: 'invalidActionPayload',
+          message: 'The action payload could not be decoded.',
+        ),
       );
     }
   }
