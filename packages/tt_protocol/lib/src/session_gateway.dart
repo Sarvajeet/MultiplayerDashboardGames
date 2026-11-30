@@ -189,7 +189,7 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
     await _subscription?.cancel();
     await Future.wait(_inFlight.toList());
     await peer.close();
-    if (!_errors.isClosed) await _errors.close();
+    if (!_errors.isClosed) unawaited(_errors.close());
   }
 }
 
