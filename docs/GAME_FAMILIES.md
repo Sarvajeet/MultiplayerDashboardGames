@@ -57,19 +57,26 @@ and issues a random session token. Reconnect consumes and rotates that token;
 replay, expiry, invalid proof and protocol-version mismatch are rejected. The
 `ProtocolPairingHandshake` performs the Challenge/Hello/Welcome exchange and
 hands the authenticated player identity to the caller so the gateway can be
-created without trusting a client-supplied identity. `ProtocolPeer` buffers
-messages during that listener handoff to avoid losing an immediate first action.
+created without trusting a client-supplied identity. It keeps the peer's
+single inbound subscription and forwards post-authentication frames through a
+separate buffered `authenticatedMessages` stream, which the gateway can consume
+without changing `ProtocolPeer.messages` semantics. The handshake also closes
+idle unauthenticated connections when their challenge expires.
 
-The pairing authority is an in-memory registry and is not persisted across a
-host restart yet. A server or trusted host process must use this authority (or an
-equivalent durable implementation) before constructing the action endpoint; the
-coordinator is not a network security boundary by itself. The protocol schema
-and Dart codec share protobuf wire encoding, with unknown fields skipped for
-forward compatibility. Plain `ws://` is used by loopback tests. Production LAN
-sessions must supply a TLS server context and validate the paired host
-certificate on the client. QR issuance UI, TLS listener integration, token
-persistence, cloud relay, durable game snapshots and Flutter clients remain
-follow-on work.
+The new `ProtocolPairingServer` wraps `WebSocketHost`, creates a protocol peer
+and pairing handshake for each accepted connection, and hands the authenticated
+identity plus buffered message stream to the app callback. It requires a TLS
+`SecurityContext` by default; plaintext mode must be explicitly enabled for
+loopback tests or trusted development. The pairing authority is an in-memory
+registry and is not persisted across a host restart yet. A server or trusted
+host process must use this authority (or an equivalent durable implementation)
+before constructing the action endpoint; the coordinator is not a network
+security boundary by itself. The protocol schema and Dart codec share protobuf
+wire encoding, with unknown fields skipped for forward compatibility. Plain
+`ws://` is used by loopback tests. Production clients must validate the paired
+host certificate using the TLS certificate-validation hook. Certificate
+provisioning, QR issuance UI, token persistence, cloud relay, durable game
+snapshots and Flutter clients remain follow-on work.
 
 ## Initial families
 
@@ -125,7 +132,7 @@ before declaring further titles production-ready.
 4. Build Codebreakers as the first party/clue family, using the same platform
    session, phases, audience and scoring services.
 5. Build trick-taking once, then add Call Break, Hearts and Spades as variants.
-6. Wire the pairing handshake to a TLS LAN listener and a QR/deep-link invite UI.
+6. Add certificate provisioning and QR/deep-link invite UI to the TLS-first pairing server.
 7. Persist rotated session tokens and reconnect state, then add relay routing
    and durable game snapshots.
 
