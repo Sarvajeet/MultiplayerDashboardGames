@@ -33,7 +33,7 @@ final class AuthoritativeActionEndpoint<S, A, PV, IV> {
 
   final StreamController<Object> _errors = StreamController<Object>();
   StreamSubscription<Envelope>? _subscription;
-  Future<void> _pending = Future<void>.value();
+  final Set<Future<void>> _inFlight = {};
   int _outgoingSequence = 0;
   bool _closed = false;
 
@@ -46,10 +46,14 @@ final class AuthoritativeActionEndpoint<S, A, PV, IV> {
     if (_subscription != null) throw StateError('Endpoint already started.');
     _subscription = peer.messages.listen(
       (envelope) {
-        // Serialize commands: two frames with the same base version must not
-        // both pass a version check because async work overlapped.
-        _pending = _pending.then((_) => _handle(envelope)).catchError(
-          (Object error, StackTrace stackTrace) {
+        // The game reducer and version check are synchronous. Start each
+        // command in stream order, then track only its asynchronous send.
+        final task = _handle(envelope);
+        _inFlight.add(task);
+        task.then<void>(
+          (_) => _inFlight.remove(task),
+          onError: (Object error, StackTrace stackTrace) {
+            _inFlight.remove(task);
             if (!_errors.isClosed) _errors.add(error);
           },
         );
@@ -102,7 +106,7 @@ final class AuthoritativeActionEndpoint<S, A, PV, IV> {
     if (_closed) return;
     _closed = true;
     await _subscription?.cancel();
-    await _pending;
+    await Future.wait(_inFlight.toList());
     if (!_errors.isClosed) await _errors.close();
   }
 }
