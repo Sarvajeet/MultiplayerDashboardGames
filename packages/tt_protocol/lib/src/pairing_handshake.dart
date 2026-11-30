@@ -46,6 +46,7 @@ final class ProtocolPairingHandshake {
   int _outgoingSequence = 0;
   bool _busy = false;
   bool _authenticated = false;
+  bool _handedOff = false;
   bool _closed = false;
 
   bool get isAuthenticated => _authenticated;
@@ -128,6 +129,7 @@ final class ProtocolPairingHandshake {
       );
       _authenticated = true;
       await onAuthenticated(authenticated);
+      _handedOff = true;
     } on PairingException catch (error) {
       await _reject(envelope.sequence, error.failure);
     } catch (error, stackTrace) {
@@ -175,7 +177,7 @@ final class ProtocolPairingHandshake {
     _challengeTimer = null;
     await _subscription?.cancel();
     _subscription = null;
-    if (!_authenticated) {
+    if (!_handedOff) {
       await peer.close(code: code, reason: reason);
     }
     if (!_authenticatedMessages.isClosed) {
