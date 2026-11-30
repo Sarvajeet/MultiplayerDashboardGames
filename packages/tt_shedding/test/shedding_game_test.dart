@@ -30,7 +30,7 @@ void main() {
       expect(state.drawPile.length + state.discardPile.length +
           state.hands.values.fold<int>(0, (sum, hand) => sum + hand.length), 52);
       expect(
-        const ClassicEightsDeck()
+        ClassicEightsDeck()
             .createDeck()
             .where((card) => card.kind == CardKind.wildNumber),
         hasLength(4),
