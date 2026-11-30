@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:tt_engine/tt_engine.dart';
@@ -12,10 +13,90 @@ final class ProtocolActionOutcome {
   ProtocolActionOutcome({
     required this.result,
     Iterable<GameEvent<Object?>> events = const [],
+    this.isDuplicate = false,
   }) : events = List.unmodifiable(events);
 
   final ActionResult result;
   final List<GameEvent<Object?>> events;
+  final bool isDuplicate;
+}
+
+/// Bounded idempotency cache shared by all peers connected to one table.
+///
+/// A retry with the same player, client action id, base version and payload
+/// returns the original receipt without applying the game action a second time.
+/// Reusing an id for different content is rejected.
+final class ActionRequestDeduplicator {
+  ActionRequestDeduplicator({this.maxEntries = 512}) {
+    if (maxEntries < 1) throw ArgumentError.value(maxEntries, 'maxEntries');
+  }
+
+  final int maxEntries;
+  final LinkedHashMap<String, _DeduplicatedAction> _entries = LinkedHashMap();
+
+  int get length => _entries.length;
+
+  ProtocolActionOutcome process({
+    required String playerId,
+    required ActionRequest request,
+    required int currentStateVersion,
+    required ProtocolActionOutcome Function() apply,
+  }) {
+    final key = '${playerId.length}:$playerId${request.clientActionId}';
+    final cached = _entries[key];
+    if (cached != null) {
+      final samePayload = cached.baseVersion == request.baseVersion &&
+          _sameBytes(cached.action, request.action);
+      if (samePayload) {
+        return ProtocolActionOutcome(
+          result: cached.outcome.result,
+          events: cached.outcome.events,
+          isDuplicate: true,
+        );
+      }
+      return ProtocolActionOutcome(
+        result: ActionResult(
+          clientActionId: request.clientActionId,
+          stateVersion: currentStateVersion,
+          accepted: false,
+          reasonCode: 'duplicateActionIdConflict',
+          message: 'An action id cannot be reused with different content.',
+        ),
+        isDuplicate: true,
+      );
+    }
+
+    final outcome = apply();
+    _entries[key] = _DeduplicatedAction(
+      baseVersion: request.baseVersion,
+      action: List.unmodifiable(request.action),
+      outcome: outcome,
+    );
+    while (_entries.length > maxEntries) {
+      _entries.remove(_entries.keys.first);
+    }
+    return outcome;
+  }
+
+  bool _sameBytes(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var index = 0; index < a.length; index++) {
+      if (a[index] != b[index]) return false;
+    }
+    return true;
+  }
+}
+
+final class _DeduplicatedAction {
+  const _DeduplicatedAction({
+    required this.baseVersion,
+    required this.action,
+    required this.outcome,
+  });
+
+  final int baseVersion;
+  final List<int> action;
+  final ProtocolActionOutcome outcome;
 }
 
 /// Bridges authenticated protocol peers to the shared authoritative runtime.
@@ -30,7 +111,8 @@ final class AuthoritativeActionEndpoint<S, A, PV, IV> {
     required this.decodeAction,
     required this.nowEpochMs,
     this.protocolMajor = 1,
-  }) {
+    ActionRequestDeduplicator? deduplicator,
+  }) : deduplicator = deduplicator ?? ActionRequestDeduplicator() {
     if (playerId.isEmpty) throw ArgumentError('playerId cannot be empty.');
     if (protocolMajor < 1) throw ArgumentError.value(protocolMajor);
   }
@@ -41,6 +123,7 @@ final class AuthoritativeActionEndpoint<S, A, PV, IV> {
   final ProtocolActionDecoder<A> decodeAction;
   final int Function() nowEpochMs;
   final int protocolMajor;
+  final ActionRequestDeduplicator deduplicator;
 
   final StreamController<Object> _errors = StreamController<Object>();
   StreamSubscription<Envelope>? _subscription;
@@ -82,7 +165,15 @@ final class AuthoritativeActionEndpoint<S, A, PV, IV> {
       processDetailedActionRequest(request).result;
 
   /// Applies one action and preserves its audience-scoped events for projection.
-  ProtocolActionOutcome processDetailedActionRequest(ActionRequest request) {
+  ProtocolActionOutcome processDetailedActionRequest(ActionRequest request) =>
+      deduplicator.process(
+        playerId: playerId,
+        request: request,
+        currentStateVersion: session.stateVersion,
+        apply: () => _applyActionRequest(request),
+      );
+
+  ProtocolActionOutcome _applyActionRequest(ActionRequest request) {
     try {
       final action = decodeAction(request.action);
       final receipt = session.submitAction(
