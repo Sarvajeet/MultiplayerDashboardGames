@@ -10,7 +10,8 @@ enum CardRank {
   final int value;
 }
 
-enum TrickTakingPhase { bidding, playing, finished }
+enum TrickTakingPhase { bidding, passing, playing, finished }
+enum HeartsPassDirection { left, right, across, hold }
 
 final class TrickCard implements TabletopCard {
   const TrickCard({required this.id, required this.suit, required this.rank});
@@ -62,9 +63,14 @@ class TrickTakingRules {
     this.minimumBid = 1,
     this.maximumBid,
     this.revealBids = false,
+    this.passCards = 0,
+    this.passDirection = HeartsPassDirection.hold,
+    this.forbidHeartsLeadUntilBroken = false,
+    this.forbidPointCardsOnFirstTrick = false,
   })  : assert(cardsPerPlayer == null || cardsPerPlayer > 0),
         assert(minimumBid >= 0),
-        assert(maximumBid == null || maximumBid >= minimumBid);
+        assert(maximumBid == null || maximumBid >= minimumBid),
+        assert(passCards >= 0);
 
   final int? cardsPerPlayer;
   final CardSuit? trumpSuit;
@@ -73,6 +79,10 @@ class TrickTakingRules {
   final int minimumBid;
   final int? maximumBid;
   final bool revealBids;
+  final int passCards;
+  final HeartsPassDirection passDirection;
+  final bool forbidHeartsLeadUntilBroken;
+  final bool forbidPointCardsOnFirstTrick;
 }
 
 sealed class TrickTakingAction {
@@ -82,6 +92,11 @@ sealed class TrickTakingAction {
 final class PlaceTrickBid extends TrickTakingAction {
   const PlaceTrickBid(this.tricks);
   final int tricks;
+}
+
+final class SubmitPassCards extends TrickTakingAction {
+  SubmitPassCards(Iterable<String> cardIds) : cardIds = List.unmodifiable(cardIds);
+  final List<String> cardIds;
 }
 
 final class PlayTrickCard extends TrickTakingAction {
@@ -106,6 +121,9 @@ final class TrickTakingState {
     Map<SeatId, int> capturedHearts = const {},
     this.queenOfSpadesCapturedBy,
     this.cardsPerPlayer = 0,
+    Map<SeatId, List<TrickCard>> passSelections = const {},
+    this.passDirection = HeartsPassDirection.hold,
+    this.heartsBroken = false,
     Iterable<SeatId> winners = const [],
   })  : seats = List.unmodifiable(seats),
         hands = Map.unmodifiable({
@@ -116,6 +134,10 @@ final class TrickTakingState {
         tricksWon = Map.unmodifiable(tricksWon),
         bids = Map.unmodifiable(bids),
         heartsCaptured = _completeNonNegativeCounts(seats, capturedHearts),
+        passSelections = Map.unmodifiable({
+          for (final entry in passSelections.entries)
+            entry.key: List<TrickCard>.unmodifiable(entry.value),
+        }),
         winners = List.unmodifiable(winners) {
     if (this.seats.length < 2 ||
         this.seats.toSet().length != this.seats.length) {
@@ -137,6 +159,9 @@ final class TrickTakingState {
         this.seats.any((seat) => !this.tricksWon.containsKey(seat)) ||
         this.tricksWon.values.any((count) => count < 0)) {
       throw ArgumentError('Every seat must have a non-negative trick count.');
+    }
+    if (this.passSelections.keys.any((seat) => !this.seats.contains(seat))) {
+      throw ArgumentError('Pass selections must belong to seated players.');
     }
     if (this.bids.keys.any((seat) => !this.seats.contains(seat)) ||
         this.bids.values.any((bid) => bid < 0)) {
@@ -173,6 +198,9 @@ final class TrickTakingState {
   final Map<SeatId, int> heartsCaptured;
   final SeatId? queenOfSpadesCapturedBy;
   final int cardsPerPlayer;
+  final Map<SeatId, List<TrickCard>> passSelections;
+  final HeartsPassDirection passDirection;
+  final bool heartsBroken;
   final List<SeatId> winners;
 
   SeatId get currentSeat => seats[currentPlayerIndex];
@@ -223,11 +251,14 @@ final class TrickTakingPrivateView {
     required this.seat,
     required Iterable<TrickCard> hand,
     required this.bid,
-  }) : hand = List.unmodifiable(hand);
+    Iterable<TrickCard> selectedToPass = const [],
+  }) : hand = List.unmodifiable(hand),
+       selectedToPass = List.unmodifiable(selectedToPass);
 
   final SeatId seat;
   final List<TrickCard> hand;
   final int? bid;
+  final List<TrickCard> selectedToPass;
 }
 
 /// One engine for titles that play cards into a trick. Deck, trump,
@@ -274,6 +305,7 @@ final class TrickTakingGame
       throw ArgumentError('The selected deal exceeds the available deck.');
     }
 
+    if (rules.passCards > count) throw ArgumentError('Cannot pass more cards than each player holds.');
     final maximumBid = rules.maximumBid ?? count;
     if (maximumBid > count ||
         (rules.requireBids && rules.minimumBid > maximumBid)) {
@@ -299,8 +331,10 @@ final class TrickTakingGame
       trickNumber: 0,
       phase: rules.requireBids
           ? TrickTakingPhase.bidding
-          : TrickTakingPhase.playing,
+          : (rules.passCards > 0 && rules.passDirection != HeartsPassDirection.hold
+              ? TrickTakingPhase.passing : TrickTakingPhase.playing),
       cardsPerPlayer: count,
+      passDirection: rules.passDirection,
     );
   }
 
@@ -310,6 +344,11 @@ final class TrickTakingGame
   @override
   List<TrickTakingAction> legalActions(TrickTakingState state, SeatId seat) {
     if (state.isFinished || seat != state.currentSeat) return const [];
+
+    if (state.phase == TrickTakingPhase.passing) {
+      if (state.passSelections.containsKey(seat)) return const [];
+      return [SubmitPassCards(const [])];
+    }
 
     if (state.phase == TrickTakingPhase.bidding) {
       final maximum = rules.maximumBid ?? state.cardsPerPlayer;
@@ -326,7 +365,16 @@ final class TrickTakingGame
 
     final leadSuit = state.currentTrick.first.card.suit;
     final following = hand.where((card) => card.suit == leadSuit).toList();
-    final playable = following.isEmpty ? hand : following;
+    var playable = following.isEmpty ? hand : following;
+    if (state.currentTrick.isEmpty && rules.forbidHeartsLeadUntilBroken && !state.heartsBroken) {
+      final nonHearts = playable.where((card) => card.suit != CardSuit.hearts).toList();
+      if (nonHearts.isNotEmpty) playable = nonHearts;
+    }
+    if (state.trickNumber == 0 && rules.forbidPointCardsOnFirstTrick) {
+      final nonPoints = playable.where((card) => card.suit != CardSuit.hearts &&
+          !(card.suit == CardSuit.spades && card.rank == CardRank.queen)).toList();
+      if (nonPoints.isNotEmpty) playable = nonPoints;
+    }
     return List.unmodifiable(playable.map((card) => PlayTrickCard(card.id)));
   }
 
@@ -343,6 +391,60 @@ final class TrickTakingGame
     }
 
     final legal = legalActions(state, seat);
+    if (state.phase == TrickTakingPhase.passing) {
+      if (action is! SubmitPassCards || state.passSelections.containsKey(seat) ||
+          action.cardIds.toSet().length != rules.passCards ||
+          action.cardIds.length != rules.passCards ||
+          action.cardIds.any((id) => !state.hands[seat]!.any((card) => card.id == id))) {
+        return const Rejected(RejectReason.illegalAction);
+      }
+      final selections = Map<SeatId, List<TrickCard>>.of(state.passSelections)
+        ..[seat] = action.cardIds.map((id) => state.hands[seat]!.firstWhere((c) => c.id == id)).toList();
+      if (selections.length != state.seats.length) {
+        final next = TrickTakingState(
+          seats: state.seats, hands: state.hands, currentTrick: state.currentTrick,
+          currentPlayerIndex: (state.currentPlayerIndex + 1) % state.seats.length,
+          trickLeaderIndex: state.trickLeaderIndex, tricksWon: state.tricksWon,
+          trumpSuit: state.trumpSuit, trickNumber: state.trickNumber,
+          phase: TrickTakingPhase.passing, bids: state.bids,
+          capturedHearts: state.heartsCaptured,
+          queenOfSpadesCapturedBy: state.queenOfSpadesCapturedBy,
+          cardsPerPlayer: state.cardsPerPlayer, passSelections: selections,
+          passDirection: state.passDirection, heartsBroken: state.heartsBroken,
+        );
+        return Applied(next, [GameEvent<Object?>(type: 'hearts-pass-submitted',
+          payload: {'seat': seat}, audience: SeatsAudience([seat]))]);
+      }
+      final hands = {for (final entry in state.hands.entries) entry.key: List<TrickCard>.of(entry.value)};
+      for (var i = 0; i < state.seats.length; i++) {
+        final from = state.seats[i];
+        final toIndex = switch (state.passDirection) {
+          HeartsPassDirection.left => (i + 1) % state.seats.length,
+          HeartsPassDirection.right => (i - 1 + state.seats.length) % state.seats.length,
+          HeartsPassDirection.across => (i + state.seats.length ~/ 2) % state.seats.length,
+          HeartsPassDirection.hold => i,
+        };
+        final to = state.seats[toIndex];
+        if (to != from) {
+          for (final card in selections[from]!) {
+            hands[from]!.removeWhere((candidate) => candidate.id == card.id);
+            hands[to]!.add(card);
+          }
+        }
+      }
+      final next = TrickTakingState(
+        seats: state.seats, hands: hands, currentTrick: const [],
+        currentPlayerIndex: state.trickLeaderIndex, trickLeaderIndex: state.trickLeaderIndex,
+        tricksWon: state.tricksWon, trumpSuit: state.trumpSuit, trickNumber: 0,
+        phase: TrickTakingPhase.playing, bids: state.bids,
+        capturedHearts: state.heartsCaptured,
+        queenOfSpadesCapturedBy: state.queenOfSpadesCapturedBy,
+        cardsPerPlayer: state.cardsPerPlayer, passDirection: state.passDirection,
+        heartsBroken: state.heartsBroken,
+      );
+      return Applied(next, [GameEvent<Object?>(type: 'hearts-passing-completed',
+        payload: {'direction': state.passDirection.name}, audience: const PublicAudience())]);
+    }
     if (state.phase == TrickTakingPhase.bidding) {
       if (action is! PlaceTrickBid ||
           !legal.any((candidate) =>
@@ -385,6 +487,8 @@ final class TrickTakingGame
         capturedHearts: state.heartsCaptured,
         queenOfSpadesCapturedBy: state.queenOfSpadesCapturedBy,
         cardsPerPlayer: state.cardsPerPlayer,
+        passDirection: state.passDirection,
+        heartsBroken: state.heartsBroken,
       );
       return Applied(next, events);
     }
@@ -428,6 +532,8 @@ final class TrickTakingGame
     final tricksWon = Map<SeatId, int>.of(state.tricksWon);
     final heartsCaptured = Map<SeatId, int>.of(state.heartsCaptured);
     var queenOfSpadesCapturedBy = state.queenOfSpadesCapturedBy;
+    var heartsBroken = state.heartsBroken;
+    if (card.suit == CardSuit.hearts) heartsBroken = true;
     var currentTrick = trick;
     var winners = <SeatId>[];
     var nextPhase = TrickTakingPhase.playing;
@@ -484,6 +590,8 @@ final class TrickTakingGame
       capturedHearts: heartsCaptured,
       queenOfSpadesCapturedBy: queenOfSpadesCapturedBy,
       cardsPerPlayer: state.cardsPerPlayer,
+      passDirection: state.passDirection,
+      heartsBroken: heartsBroken,
       winners: winners,
     );
     return Applied(next, events);
@@ -520,6 +628,7 @@ final class TrickTakingGame
       seat: seat,
       hand: hand,
       bid: state.bids[seat],
+      selectedToPass: state.passSelections[seat] ?? const [],
     );
   }
 
