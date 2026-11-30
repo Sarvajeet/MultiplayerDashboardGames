@@ -65,20 +65,11 @@ void main() {
     final client = ProtocolPeer(pair.$1);
     final host = ProtocolPeer(pair.$2);
     final authenticated = Completer<AuthenticatedSession>();
-    final handoffMessage = Completer<Envelope>();
-    StreamSubscription<Envelope>? handoffSubscription;
     final handshake = ProtocolPairingHandshake(
       peer: host,
       authority: authority,
       nowEpochMs: () => 101,
-      onAuthenticated: (session) {
-        authenticated.complete(session);
-        handoffSubscription = host.messages.listen((message) {
-          if (!handoffMessage.isCompleted) {
-            handoffMessage.complete(message);
-          }
-        });
-      },
+      onAuthenticated: authenticated.complete,
     );
     final incoming = StreamIterator<Envelope>(client.messages);
 
@@ -124,13 +115,14 @@ void main() {
         acknowledgement: incoming.current.sequence,
         body: Ping(222),
       ));
-      final handoff = await handoffMessage.future.timeout(
-        const Duration(seconds: 3),
+      final postAuthMessages = StreamIterator<Envelope>(
+        handshake.authenticatedMessages,
       );
-      expect(handoff.body, isA<Ping>());
+      expect(await postAuthMessages.moveNext(), isTrue);
+      expect(postAuthMessages.current.body, isA<Ping>());
+      await postAuthMessages.cancel();
     } finally {
       await incoming.cancel();
-      await handoffSubscription?.cancel();
       await handshake.close();
       await client.close();
       await host.close();
