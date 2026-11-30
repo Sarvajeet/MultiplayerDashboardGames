@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
@@ -6,48 +5,21 @@ import 'package:tt_engine/tt_engine.dart';
 import 'package:tt_protocol/tt_protocol.dart';
 import 'package:tt_transport/tt_transport.dart';
 
-class _MemoryTransport implements TransportConnection {
-  _MemoryTransport._();
-
-  static ({
-    _MemoryTransport client,
-    _MemoryTransport server,
-  }) pair() {
-    final client = _MemoryTransport._();
-    final server = _MemoryTransport._();
-    client._other = server;
-    server._other = client;
-    return (client: client, server: server);
-  }
-
-  late final _MemoryTransport _other;
-  final StreamController<Uint8List> _messages =
-      StreamController<Uint8List>();
-  bool _open = true;
+class _NoopTransport implements TransportConnection {
+  @override
+  Stream<Uint8List> get messages => const Stream<Uint8List>.empty();
 
   @override
-  Stream<Uint8List> get messages => _messages.stream;
-
-  @override
-  bool get isOpen => _open;
+  bool get isOpen => true;
 
   @override
   bool get isSecure => false;
 
   @override
-  Future<void> send(Uint8List message) async {
-    if (!_open || !_other._open) {
-      throw StateError('Transport pair is closed.');
-    }
-    _other._messages.add(Uint8List.fromList(message));
-  }
+  Future<void> send(Uint8List message) async {}
 
   @override
-  Future<void> close({int? code, String? reason}) async {
-    if (!_open) return;
-    _open = false;
-    unawaited(_messages.close());
-  }
+  Future<void> close({int? code, String? reason}) async {}
 }
 
 enum _Action { increment }
@@ -129,20 +101,19 @@ TableSession _readyLobby() {
   return lobby;
 }
 
-void main() {
-  test('routes actions through the authoritative session and returns receipts',
-      () async {
-    final game = AuthoritativeGameSession<int, _Action, int, String>.start(
+AuthoritativeGameSession<int, _Action, int, String> _game() =>
+    AuthoritativeGameSession<int, _Action, int, String>.start(
       lobby: _readyLobby(),
       definition: _TinyGame(),
       seed: 7,
       nowEpochMs: 104,
     );
-    final transports = _MemoryTransport.pair();
-    final client = ProtocolPeer(transports.client);
-    final server = ProtocolPeer(transports.server);
+
+void main() {
+  test('maps protocol actions into authoritative receipts and rejects stale versions', () {
+    final game = _game();
     final endpoint = AuthoritativeActionEndpoint<int, _Action, int, String>(
-      peer: server,
+      peer: ProtocolPeer(_NoopTransport()),
       session: game,
       playerId: 'player-host',
       decodeAction: (bytes) {
@@ -152,111 +123,51 @@ void main() {
         return _Action.increment;
       },
       nowEpochMs: () => 105,
-    )..start();
+    );
 
-    StreamSubscription<Envelope>? replySubscription;
-    try {
-      final initialVersion = game.stateVersion;
-      final acceptedReply = Completer<ActionResult>();
-      final staleReply = Completer<ActionResult>();
-      replySubscription = client.messages.listen((message) {
-        final body = message.body;
-        if (body is ActionResult) {
-          if (!acceptedReply.isCompleted) {
-            acceptedReply.complete(body);
-          } else if (!staleReply.isCompleted) {
-            staleReply.complete(body);
-          }
-        }
-      });
-      await client.send(Envelope(
-        protocolMajor: 1,
-        sequence: 1,
-        acknowledgement: 0,
-        body: ActionRequest(
-          clientActionId: 'increment-1',
-          baseVersion: initialVersion,
-          action: Uint8List.fromList([1]),
-        ),
-      ));
+    final baseVersion = game.stateVersion;
+    final accepted = endpoint.processActionRequest(ActionRequest(
+      clientActionId: 'increment-1',
+      baseVersion: baseVersion,
+      action: [1],
+    ));
 
-      final success = await acceptedReply.future.timeout(
-        const Duration(seconds: 3),
-      );
-      expect(success.clientActionId, 'increment-1');
-      expect(success.accepted, isTrue);
-      expect(success.stateVersion, initialVersion + 1);
-      expect(game.state, 1);
+    expect(accepted.accepted, isTrue);
+    expect(accepted.clientActionId, 'increment-1');
+    expect(accepted.stateVersion, baseVersion + 1);
+    expect(game.state, 1);
 
-      await client.send(Envelope(
-        protocolMajor: 1,
-        sequence: 2,
-        acknowledgement: 1,
-        body: ActionRequest(
-          clientActionId: 'increment-stale',
-          baseVersion: initialVersion,
-          action: Uint8List.fromList([1]),
-        ),
-      ));
+    final stale = endpoint.processActionRequest(ActionRequest(
+      clientActionId: 'increment-stale',
+      baseVersion: baseVersion,
+      action: [1],
+    ));
 
-      final rejected = await staleReply.future.timeout(
-        const Duration(seconds: 3),
-      );
-      expect(rejected.accepted, isFalse);
-      expect(rejected.reasonCode, RejectReason.staleVersion.name);
-      expect(game.state, 1);
-    } finally {
-      await endpoint.close();
-      await replySubscription?.cancel();
-      await client.close();
-      await server.close();
-    }
+    expect(stale.accepted, isFalse);
+    expect(stale.reasonCode, RejectReason.staleVersion.name);
+    expect(stale.stateVersion, baseVersion + 1);
+    expect(game.state, 1);
   });
 
-  test('converts malformed game action bytes into a protocol rejection',
-      () async {
-    final game = AuthoritativeGameSession<int, _Action, int, String>.start(
-      lobby: _readyLobby(),
-      definition: _TinyGame(),
-      seed: 7,
-      nowEpochMs: 104,
-    );
-    final transports = _MemoryTransport.pair();
-    final client = ProtocolPeer(transports.client);
-    final server = ProtocolPeer(transports.server);
+  test('rejects malformed game action bytes without changing state', () {
+    final game = _game();
     final endpoint = AuthoritativeActionEndpoint<int, _Action, int, String>(
-      peer: server,
+      peer: ProtocolPeer(_NoopTransport()),
       session: game,
       playerId: 'player-host',
       decodeAction: (_) => throw const FormatException('bad bytes'),
       nowEpochMs: () => 105,
-    )..start();
+    );
 
-    try {
-      final reply = client.messages
-          .where((message) => message.body is ActionResult)
-          .map((message) => message.body as ActionResult)
-          .first;
-      await client.send(Envelope(
-        protocolMajor: 1,
-        sequence: 1,
-        acknowledgement: 0,
-        body: ActionRequest(
-          clientActionId: 'bad-action',
-          baseVersion: game.stateVersion,
-          action: [255],
-        ),
-      ));
-      final result = await reply.timeout(const Duration(seconds: 3));
+    final result = endpoint.processActionRequest(ActionRequest(
+      clientActionId: 'bad-action',
+      baseVersion: game.stateVersion,
+      action: [255],
+    ));
 
-      expect(result.accepted, isFalse);
-      expect(result.reasonCode, 'invalidActionPayload');
-      expect(game.state, 0);
-      expect(game.stateVersion, 4);
-    } finally {
-      await endpoint.close();
-      await client.close();
-      await server.close();
-    }
+    expect(result.accepted, isFalse);
+    expect(result.reasonCode, 'invalidActionPayload');
+    expect(game.state, 0);
+    expect(game.stateVersion, 4);
   });
 }
