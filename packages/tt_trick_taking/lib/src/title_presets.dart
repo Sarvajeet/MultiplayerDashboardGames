@@ -97,9 +97,7 @@ final class TrickTakingTitlePreset {
     );
   }
 
-  /// Four-player Hearts starter configuration with penalty scoring.
-  /// Passing, broken-hearts leads and first-trick restrictions remain
-  /// title-specific mechanics to add on top of the shared trick engine.
+  /// Four-player Hearts starter configuration with passing and classic lead restrictions.
   factory TrickTakingTitlePreset.hearts() {
     const info = GameInfo(
       id: 'hearts',
@@ -116,6 +114,10 @@ final class TrickTakingTitlePreset {
         rules: const TrickTakingRules(
           mustFollowSuit: true,
           requireBids: false,
+          passCards: 3,
+          passDirection: HeartsPassDirection.left,
+          forbidHeartsLeadUntilBroken: true,
+          forbidPointCardsOnFirstTrick: true,
         ),
       ),
       scoring: const HeartsPenaltyScoring(),
