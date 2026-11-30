@@ -12,7 +12,7 @@ enum CardKind {
   wildNumber,
 }
 
-class SheddingCard {
+class SheddingCard implements TabletopCard {
   const SheddingCard({
     required this.id,
     required this.kind,
@@ -310,11 +310,11 @@ final class SheddingGame
     if (cardsPerPlayer < 1) {
       throw ArgumentError('cardsPerPlayer must be at least one.');
     }
-    final cards = deck.createDeck();
-    if (cardsPerPlayer * seats.length >= cards.length) {
+    final unshuffledDeck = CardDeck<SheddingCard>(deck.createDeck());
+    if (cardsPerPlayer * seats.length >= unshuffledDeck.length) {
       throw ArgumentError('Not enough cards in this deck for the selected seats.');
     }
-    _shuffle(cards, rng);
+    final cards = unshuffledDeck.shuffled(rng).cards.toList();
     final hands = <SeatId, List<SheddingCard>>{
       for (final seat in seats)
         seat: List<SheddingCard>.generate(
@@ -566,20 +566,12 @@ final class SheddingGame
   ) {
     if (drawPile.isNotEmpty || discardPile.length <= 1) return;
     final top = discardPile.removeLast();
-    drawPile.addAll(discardPile);
-    _shuffle(drawPile, rng);
+    drawPile.addAll(
+      CardDeck<SheddingCard>(discardPile).shuffled(rng).cards,
+    );
     discardPile
       ..clear()
       ..add(top);
-  }
-
-  void _shuffle(List<SheddingCard> cards, GameRng rng) {
-    for (var i = cards.length - 1; i > 0; i--) {
-      final j = rng.nextInt(i + 1);
-      final temp = cards[i];
-      cards[i] = cards[j];
-      cards[j] = temp;
-    }
   }
 
 }
