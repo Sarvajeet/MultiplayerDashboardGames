@@ -16,6 +16,29 @@ must remain game-agnostic.
 3. **Game definitions (small per title):** setup/configuration, the few rules
    that differ, scoring, art/theme and public/private view composition.
 
+## Implemented platform foundation
+
+The shared `tt_engine` package now provides the first game-agnostic runtime
+slice:
+
+- Immutable generic card, deck, hand and pile containers. Deck shuffling uses
+  the injected deterministic RNG.
+- Lobby seats with stable seat/player identifiers, readiness and connection
+  state.
+- Host-only game start and close operations, plus a monotonic table version.
+- An authoritative game-session coordinator that authenticates the player to a
+  seat, rejects stale versions and delegates action legality to the selected
+  game definition.
+- Separate event routing for the public board, a specific player's controller
+  and board-only presentation events.
+
+The shedding package uses the shared deck primitive for initial shuffle and
+discard-pile recycling. The runtime is transport-agnostic: socket transport,
+cloud relay, persistence and the Flutter clients remain separate follow-on
+packages. A server or trusted host process must authenticate the supplied
+player identity before calling the coordinator; the coordinator is not a
+network security boundary by itself.
+
 ## Initial families
 
 | Family engine | Shared mechanics | Games unlocked |
