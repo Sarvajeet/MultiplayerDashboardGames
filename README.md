@@ -18,11 +18,12 @@ The `shared-game-engine` branch contains a tested pure-Dart foundation.
 | `packages/tt_engine` | Shared contracts, deterministic RNG, card/deck/hand/pile primitives, lobby sessions, host-authoritative versioned actions, event privacy routing, grid/hex/track boards, tokens and deterministic dice |
 | `packages/tt_shedding` | Configurable shedding-family engine with UNO-style and classic-eights deck recipes |
 | `packages/tt_transport` | Binary WebSocket host/client transport with frame limits and optional TLS certificate validation |
+| `packages/tt_protocol` | Versioned Protocol Buffers schema, Dart wire codec, typed peer and authoritative action endpoint |
 
-The WebSocket transport package is now in place for host/controller connections.
-The Flutter board/controller app, cloud relay, persistence and production lobby
-UI are still follow-on work. The session coordinator is the game-agnostic
-boundary those services will call.
+The WebSocket transport and versioned protocol packages are now in place.
+Protocol action requests can be decoded and passed through the shared
+`AuthoritativeGameSession`, with accept/reject receipts returned to the peer.
+Pairing/authentication, relay, persistence and Flutter clients remain follow-on work.
 
 ## Shared-engine principle
 
@@ -50,6 +51,9 @@ their configuration, rule differences, scoring and presentation.
   Clash and Eight Switch are two configurations of that same engine.
 - `tt_transport`: binary WebSocket host/client connections with bounded
   frames and a certificate-validation hook for pinned TLS connections.
+- `tt_protocol`: a versioned Protocol Buffers schema and Dart wire codec for
+  lobby/session messages, actions, results, snapshots, event batches and
+  heartbeats; its action endpoint delegates to the shared authoritative runtime.
 
 This is an engine foundation, not yet a playable networked Flutter app. See
 [ARCHITECTURE.md](ARCHITECTURE.md) and
@@ -57,7 +61,7 @@ This is an engine foundation, not yet a playable networked Flutter app. See
 
 ## Development
 
-All three packages are Dart packages and have no Flutter dependency.
+All four packages are Dart packages and have no Flutter dependency.
 
 ```powershell
 cd packages/tt_engine
@@ -74,9 +78,14 @@ cd ../tt_transport
 dart pub get
 dart analyze
 dart test
+
+cd ../tt_protocol
+dart pub get
+dart analyze
+dart test
 ```
 
-GitHub Actions runs dependency resolution, analysis and tests for all three
+GitHub Actions runs dependency resolution, analysis and tests for all four
 packages on pushes to `shared-game-engine` and on pull requests.
 
 The host must provide a cryptographically secure seed to `SeededRng`. The RNG
@@ -89,10 +98,8 @@ cryptographic random-number generator.
 2. Prove family reuse with more shedding configurations without forking the engine.
 3. Add shared party/clue mechanics and build Codebreakers as the first party title.
 4. Implement trick-taking once, then add Call Break, Hearts and Spades as variants.
-5. Add the versioned Protocol Buffers envelope and connect it to the shared
-   session coordinator and WebSocket transport.
-6. Add LAN pairing, session resume and the game-agnostic cloud relay.
-7. Build the shared Flutter TV/tablet board and private phone controller.
+5. Add LAN pairing, session resume and the game-agnostic cloud relay.
+6. Build the shared Flutter TV/tablet board and private phone controller.
 
 ## Naming and IP
 
