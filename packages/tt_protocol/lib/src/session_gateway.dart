@@ -65,7 +65,6 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
   final Set<Future<void>> _inFlight = {};
   StreamSubscription<Envelope>? _subscription;
   int _outgoingSequence = 0;
-  int _lastReceivedSequence = 0;
   bool _closed = false;
 
   bool get isBoardConnection => playerId == null;
@@ -114,7 +113,6 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
   }
 
   void _onEnvelope(Envelope envelope) {
-    _lastReceivedSequence = envelope.sequence;
     final task = _handle(envelope);
     _inFlight.add(task);
     task.then<void>(
