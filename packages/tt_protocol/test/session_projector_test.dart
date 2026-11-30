@@ -106,11 +106,6 @@ TableSession _readyLobby() {
   return lobby;
 }
 
-AuthoritativeGameSession<int, _Action, intMap, String> _unused() =>
-    throw StateError('unused');
-
-typedef intMap = Map<String, int>;
-
 AuthoritativeGameSession<int, _Action, Map<String, int>, String> _game() =>
     AuthoritativeGameSession<int, _Action, Map<String, int>, String>.start(
       lobby: _readyLobby(),
@@ -164,7 +159,7 @@ void main() {
     expect(playerA.legalActions.map(utf8.decode), ['increment']);
     expect(utf8.decode(playerB.privateView), 'hand-seat-b-0');
     expect(playerB.legalActions, isEmpty);
-    expect(playerA.publicView, playerB.publicView);
+    expect(playerA.publicView, orderedEquals(playerB.publicView));
     expect(
       () => projector.snapshotForPlayer('stranger'),
       throwsArgumentError,
