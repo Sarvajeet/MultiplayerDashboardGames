@@ -18,18 +18,17 @@ The `shared-game-engine` branch contains a tested pure-Dart foundation.
 | `packages/tt_engine` | Shared contracts, deterministic RNG, card/deck/hand/pile primitives, lobby sessions, host-authoritative versioned actions, event privacy routing, grid/hex/track boards, tokens and deterministic dice |
 | `packages/tt_shedding` | Configurable shedding-family engine with UNO-style and classic-eights deck recipes |
 | `packages/tt_transport` | Binary WebSocket host/client transport with frame limits and optional TLS certificate validation |
-| `packages/tt_protocol` | Versioned Protocol Buffers, board/controller session hub, privacy-filtered fanout, HMAC challenge pairing, rotating resume tokens and TLS-first WebSocket pairing server |
+| `packages/tt_protocol` | Versioned Protocol Buffers, integrated TLS-first table host, board/controller session hub, privacy-filtered fanout and challenge-based pairing/resume |
 
 The WebSocket transport and versioned protocol packages are now in place.
-The protocol session hub connects all board/controller peers to one
-authoritative session. An accepted action is fanned out as audience-filtered
-events and refreshed snapshots, keeping every view on the same state version
-without exposing another seat's private data. The protocol package also has
-one-time invite tickets, a nonce/HMAC-SHA256 Challenge/Hello/Welcome handshake,
-rotating resume tokens, and a WebSocket pairing server that requires a TLS
-`SecurityContext` by default. The pairing registry is currently in-memory;
-certificate provisioning, QR UI, relay, persistence and Flutter clients remain
-follow-on work.
+The integrated `ProtocolTableHost` assembles the TLS-first WebSocket pairing
+server and shared session hub. It issues one-time seat invites, authenticates
+phone controllers, attaches them automatically, and fans accepted actions out
+as audience-filtered events and refreshed snapshots. All views converge on the
+same state version without exposing another seat's private data. Pairing uses a
+nonce/HMAC-SHA256 Challenge/Hello/Welcome handshake and rotating resume tokens.
+The pairing registry is currently in-memory; certificate provisioning, QR UI,
+relay, persistence and Flutter clients remain follow-on work.
 
 ## Shared-engine principle
 
@@ -60,7 +59,8 @@ their configuration, rule differences, scoring and presentation.
 - `tt_protocol`: versioned Protocol Buffers schema and Dart wire codec, typed
   peer, public/private snapshot projector, board/controller session gateway
   and multiplayer fanout hub, one-use pairing tickets, HMAC challenge
-  handshake, rotating resume tokens and TLS-first WebSocket pairing server.
+  handshake, rotating resume tokens, TLS-first pairing server and integrated
+  table-host assembly.
 
 This is an engine foundation, not yet a playable networked Flutter app. See
 [ARCHITECTURE.md](ARCHITECTURE.md) and
