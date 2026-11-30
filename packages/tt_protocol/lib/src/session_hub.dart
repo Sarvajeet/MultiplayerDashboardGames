@@ -34,6 +34,7 @@ final class ProtocolSessionHub<S, A, PV, IV> {
   final int protocolMajor;
 
   final Set<ProtocolSessionGateway<S, A, PV, IV>> _gateways = {};
+  final ActionRequestDeduplicator _deduplicator = ActionRequestDeduplicator();
   bool _closed = false;
 
   bool get isClosed => _closed;
@@ -77,6 +78,7 @@ final class ProtocolSessionHub<S, A, PV, IV> {
       encoder: encoder,
       incomingMessages: incomingMessages,
       playerId: playerId,
+      deduplicator: _deduplicator,
       decodeAction: decodeAction,
       nowEpochMs: nowEpochMs,
       nowMicros: nowMicros,
