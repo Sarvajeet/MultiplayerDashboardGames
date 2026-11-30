@@ -474,7 +474,9 @@ final class TrickTakingGame
         trumpSuit: state.trumpSuit,
         trickNumber: state.trickNumber,
         phase: state.phase,
-        bids: rules.revealBids ? state.bids : const {},
+        bids: rules.revealBids && state.phase != TrickTakingPhase.bidding
+            ? state.bids
+            : const {},
         winners: state.winners,
       );
 
