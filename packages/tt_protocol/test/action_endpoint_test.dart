@@ -154,11 +154,12 @@ void main() {
       nowEpochMs: () => 105,
     )..start();
 
+    StreamSubscription<Envelope>? replySubscription;
     try {
       final initialVersion = game.stateVersion;
       final acceptedReply = Completer<ActionResult>();
       final staleReply = Completer<ActionResult>();
-      final replySubscription = client.messages.listen((message) {
+      replySubscription = client.messages.listen((message) {
         final body = message.body;
         if (body is ActionResult) {
           if (!acceptedReply.isCompleted) {
@@ -206,7 +207,7 @@ void main() {
       expect(game.state, 1);
     } finally {
       await endpoint.close();
-      await replySubscription.cancel();
+      await replySubscription?.cancel();
       await client.close();
       await server.close();
     }
