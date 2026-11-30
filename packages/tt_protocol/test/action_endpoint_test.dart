@@ -170,4 +170,56 @@ void main() {
     expect(game.state, 0);
     expect(game.stateVersion, 4);
   });
+
+
+  test('retries across endpoint instances return the original receipt once', () {
+    final game = _game();
+    final deduplicator = ActionRequestDeduplicator();
+    AuthoritativeActionEndpoint<int, _Action, int, String> endpoint() =>
+        AuthoritativeActionEndpoint<int, _Action, int, String>(
+          peer: ProtocolPeer(_NoopTransport()),
+          session: game,
+          playerId: 'player-host',
+          deduplicator: deduplicator,
+          decodeAction: (bytes) {
+            if (bytes.length != 1 || bytes.single != 1) {
+              throw const FormatException('bad action');
+            }
+            return _Action.increment;
+          },
+          nowEpochMs: () => 105,
+        );
+
+    final firstEndpoint = endpoint();
+    final retryEndpoint = endpoint();
+    final request = ActionRequest(
+      clientActionId: 'retry-safe-1',
+      baseVersion: game.stateVersion,
+      action: [1],
+    );
+
+    final first = firstEndpoint.processDetailedActionRequest(request);
+    final retry = retryEndpoint.processDetailedActionRequest(request);
+
+    expect(first.result.accepted, isTrue);
+    expect(first.isDuplicate, isFalse);
+    expect(retry.result.accepted, isTrue);
+    expect(retry.isDuplicate, isTrue);
+    expect(retry.result.stateVersion, first.result.stateVersion);
+    expect(game.state, 1);
+    expect(game.stateVersion, 4);
+
+    final conflictingReuse = retryEndpoint.processDetailedActionRequest(
+      ActionRequest(
+        clientActionId: 'retry-safe-1',
+        baseVersion: request.baseVersion,
+        action: [2],
+      ),
+    );
+    expect(conflictingReuse.result.accepted, isFalse);
+    expect(conflictingReuse.result.reasonCode, 'duplicateActionIdConflict');
+    expect(conflictingReuse.isDuplicate, isTrue);
+    expect(game.state, 1);
+  });
+
 }
