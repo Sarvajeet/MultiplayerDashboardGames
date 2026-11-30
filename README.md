@@ -57,9 +57,9 @@ their configuration, rule differences, scoring and presentation.
   authoritative sessions and privacy-aware event routing.
 - `tt_shedding`: one shedding engine with pluggable deck definitions. Colour
   Clash and Eight Switch are two configurations of that same engine.
-- `tt_trick_taking`: one configurable engine for dealing, optional private/public bidding,
-  follow-suit legality, trump resolution and trick counts. It is the foundation
-  for future Call Break, Hearts and Spades scoring configurations.
+- `tt_trick_taking`: one configurable engine for dealing, optional private/public
+  bidding, follow-suit legality, trump resolution and trick counts, plus shared
+  contract-bid, Spades bag and Hearts penalty scoring strategies.
 - `tt_transport`: binary WebSocket host/client connections with bounded
   frames and a certificate-validation hook for pinned TLS connections.
 - `tt_protocol`: versioned Protocol Buffers schema and Dart wire codec, typed
