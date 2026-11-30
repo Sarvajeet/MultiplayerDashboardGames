@@ -1,5 +1,7 @@
 import 'package:tt_engine/tt_engine.dart';
 
+import 'trick_taking_game.dart';
+
 /// Completed trick-taking round inputs shared by every title scoring strategy.
 final class TrickRoundResult {
   TrickRoundResult({
@@ -17,7 +19,7 @@ final class TrickRoundResult {
     if (this.seats.length < 2 || this.seats.toSet().length != this.seats.length) {
       throw ArgumentError('A round requires at least two unique seats.');
     }
-    _validateSeatMap(this.seats, this.tricksWon, 'tricksWon');
+    _validateSeatMap(this.seats, this.tricksWon, 'tricksWon', requireAll: true);
     _validateSeatMap(this.seats, this.bids, 'bids');
     _validateSeatMap(this.seats, this.heartsCaptured, 'heartsCaptured');
     _validateSeatMap(this.seats, this.existingBags, 'existingBags');
@@ -33,6 +35,23 @@ final class TrickRoundResult {
   final Map<SeatId, int> heartsCaptured;
   final Map<SeatId, int> existingBags;
   final SeatId? queenOfSpadesCapturedBy;
+
+  factory TrickRoundResult.fromState(
+    TrickTakingState state, {
+    Map<SeatId, int> existingBags = const {},
+  }) {
+    if (!state.isFinished) {
+      throw StateError('A round can be scored only after it has finished.');
+    }
+    return TrickRoundResult(
+      seats: state.seats,
+      tricksWon: state.tricksWon,
+      bids: state.bids,
+      heartsCaptured: state.heartsCaptured,
+      existingBags: existingBags,
+      queenOfSpadesCapturedBy: state.queenOfSpadesCapturedBy,
+    );
+  }
 }
 
 /// Immutable scoring output. Scores are deltas for this round.
@@ -69,8 +88,8 @@ final class ContractBidScoring implements TrickScoringStrategy {
   })  : assert(pointsPerBid >= 0),
         assert(pointsPerOvertrick >= 0);
 
-  final int pointsPerBid;
-  final int pointsPerOvertrick;
+  final num pointsPerBid;
+  final num pointsPerOvertrick;
 
   @override
   TrickScoreResult score(TrickRoundResult round) {
@@ -171,6 +190,10 @@ final class HeartsPenaltyScoring implements TrickScoringStrategy {
 
   @override
   TrickScoreResult score(TrickRoundResult round) {
+    if (round.heartsCaptured.values.any((count) => count > 13) ||
+        round.heartsCaptured.values.fold<int>(0, (sum, count) => sum + count) > 13) {
+      throw ArgumentError('A Hearts round cannot capture more than thirteen hearts.');
+    }
     final shooter = allowShootTheMoon
         ? round.seats.cast<SeatId?>().firstWhere(
               (seat) =>
@@ -206,10 +229,12 @@ final class HeartsPenaltyScoring implements TrickScoringStrategy {
 void _validateSeatMap(
   List<SeatId> seats,
   Map<SeatId, int> values,
-  String name,
-) {
+  String name, {
+  bool requireAll = false,
+}) {
   if (values.keys.any((seat) => !seats.contains(seat)) ||
-      seats.any((seat) => (values[seat] ?? 0) < 0)) {
+      (requireAll && seats.any((seat) => !values.containsKey(seat))) ||
+      values.values.any((value) => value < 0)) {
     throw ArgumentError('$name must contain non-negative values for seated players.');
   }
 }
