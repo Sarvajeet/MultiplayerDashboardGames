@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
@@ -202,7 +201,7 @@ void main() {
     try {
       await secondHandshake.start();
       expect(await secondIncoming.moveNext(), isTrue);
-      final challenge = secondIncoming.current.body as Challenge;
+      expect(secondIncoming.current.body, isA<Challenge>());
       await secondClient.send(Envelope(
         protocolMajor: 1,
         sequence: 1,
