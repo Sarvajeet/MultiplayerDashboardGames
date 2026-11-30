@@ -35,17 +35,23 @@ slice:
   and board-only presentation events.
 
 The shedding package uses the shared deck primitive for initial shuffle and
-discard-pile recycling. The separate `tt_transport` package now provides
-binary WebSocket host/client connections, bounded frames and a certificate
-validation hook for pinned TLS. It deliberately carries opaque bytes and has no
-game logic. The Protocol Buffers envelope, LAN pairing/seat tokens, cloud relay,
-persistence and Flutter clients remain follow-on work.
+discard-pile recycling. The `tt_transport` package provides binary WebSocket
+host/client connections, bounded frames and a certificate-validation hook for
+pinned TLS. The new `tt_protocol` package defines the versioned
+`tabletop.v1.Envelope` schema, a Dart protobuf-wire codec, typed peer and
+`AuthoritativeActionEndpoint`. The endpoint binds a peer to a player identity
+that must already have been authenticated by the pairing/session layer. It
+decodes an `ActionRequest`, delegates to `AuthoritativeGameSession` and returns
+an `ActionResult` with the authoritative version and rejection reason.
 
 A server or trusted host process must authenticate the supplied player identity
-before calling the coordinator; the coordinator is not a network security
-boundary by itself. Plain `ws://` is used by loopback integration tests.
+before constructing the action endpoint; the coordinator is not a network
+security boundary by itself. The protocol schema and Dart codec are kept
+alongside one another and share protobuf wire encoding, with unknown fields
+skipped for forward compatibility. Plain `ws://` is used by loopback tests.
 Production LAN sessions must supply a TLS server context and validate the
-paired host certificate on the client.
+paired host certificate on the client. LAN pairing, token rotation, cloud relay,
+durable snapshots and the Flutter clients are still follow-on work.
 
 ## Initial families
 
@@ -101,9 +107,7 @@ before declaring further titles production-ready.
 4. Build Codebreakers as the first party/clue family, using the same platform
    session, phases, audience and scoring services.
 5. Build trick-taking once, then add Call Break, Hearts and Spades as variants.
-6. Add the versioned Protocol Buffers envelope and connect it to the existing
-   WebSocket transport and authoritative session runtime.
-7. Add LAN pairing, resume tokens, relay routing and durable game snapshots.
+6. Add LAN pairing, resume tokens, relay routing and durable game snapshots.
 
 This sequence proves reuse early and avoids building a separate implementation
 for every title.
