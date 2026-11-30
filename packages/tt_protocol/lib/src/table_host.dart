@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:tt_engine/tt_engine.dart';
 import 'package:tt_transport/tt_transport.dart';
 
+import 'action_endpoint.dart';
 import 'envelope.dart';
 import 'pairing_authority.dart';
 import 'pairing_server.dart';
