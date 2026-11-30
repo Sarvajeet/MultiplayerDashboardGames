@@ -320,6 +320,17 @@ final class AuthoritativeGameSession<S, A, PV, IV> {
   TableSessionStatus get status => table.status;
   PV get publicView => definition.publicView(state);
 
+  /// Current turn/phase description for a board or controller projection.
+  Stage get currentStage => definition.stage(state);
+
+  /// Legal actions for a specific seated player, already filtered by the game.
+  List<A> legalActionsForSeat(SeatId seatId) {
+    if (!table.seats.any((seat) => seat.id == seatId)) {
+      throw ArgumentError('Unknown seat: $seatId');
+    }
+    return List.unmodifiable(definition.legalActions(state, seatId));
+  }
+
   IV privateViewFor(SeatId seatId) {
     if (!table.seats.any((seat) => seat.id == seatId)) {
       throw ArgumentError('Unknown seat: $seatId');
