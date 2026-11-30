@@ -20,6 +20,36 @@ void main() {
       expect(a.topCard.id, b.topCard.id);
     });
 
+    test('same engine supports a classic eights deck recipe', () {
+      final game = SheddingGame(
+        deck: const ClassicEightsDeck(),
+        rules: const SheddingRules(cardsPerPlayer: 5),
+      );
+      final state = game.setup(GameConfig(), seats, SeededRng(77));
+
+      expect(state.drawPile.length + state.discardPile.length +
+          state.hands.values.fold<int>(0, (sum, hand) => sum + hand.length), 52);
+      expect(
+        state.hands.values.expand((hand) => hand).where(
+          (card) => card.number == 8,
+        ).every((card) => card.kind == CardKind.wildNumber),
+        isTrue,
+      );
+      expect(state.topCard.kind, CardKind.number);
+    });
+
+    test('rejects a deal larger than the selected variant deck', () {
+      final game = SheddingGame(deck: const ClassicEightsDeck());
+      expect(
+        () => game.setup(
+          GameConfig(),
+          ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+          SeededRng(2),
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('starts from a neutral number card so no opening effect is skipped', () {
       final game = SheddingGame();
       final state = game.setup(GameConfig(), seats, SeededRng(123));
