@@ -18,14 +18,16 @@ The `shared-game-engine` branch contains a tested pure-Dart foundation.
 | `packages/tt_engine` | Shared contracts, deterministic RNG, card/deck/hand/pile primitives, lobby sessions, host-authoritative versioned actions, event privacy routing, grid/hex/track boards, tokens and deterministic dice |
 | `packages/tt_shedding` | Configurable shedding-family engine with UNO-style and classic-eights deck recipes |
 | `packages/tt_transport` | Binary WebSocket host/client transport with frame limits and optional TLS certificate validation |
-| `packages/tt_protocol` | Versioned Protocol Buffers schema, Dart wire codec, typed peer and authoritative action endpoint |
+| `packages/tt_protocol` | Versioned Protocol Buffers schema, Dart wire codec, session gateway, HMAC challenge pairing and rotating resume tokens |
 
 The WebSocket transport and versioned protocol packages are now in place.
-The protocol session gateway now connects controller and board peers to the
-same authoritative session. It returns action receipts, refreshes snapshots,
-answers heartbeat messages and filters events for each audience. Player identity
-must already be authenticated by a pairing/session layer; pairing, relay,
-persistence and Flutter clients remain follow-on work.
+The protocol session gateway connects controller and board peers to the same
+authoritative session. It returns action receipts, refreshes snapshots, answers
+heartbeats and filters events for each audience. The protocol package now also
+has one-time invite tickets, a nonce/HMAC-SHA256 Challenge/Hello/Welcome
+handshake and rotating resume tokens. The pairing registry is currently
+in-memory; the TLS listener, QR UI, relay, persistence and Flutter clients remain
+follow-on work.
 
 ## Shared-engine principle
 
@@ -54,8 +56,8 @@ their configuration, rule differences, scoring and presentation.
 - `tt_transport`: binary WebSocket host/client connections with bounded
   frames and a certificate-validation hook for pinned TLS connections.
 - `tt_protocol`: versioned Protocol Buffers schema and Dart wire codec, typed
-  peer, public/private snapshot projector and a board/controller session
-  gateway that delegates actions to the shared authoritative runtime.
+  peer, public/private snapshot projector, board/controller session gateway,
+  one-use pairing tickets, HMAC challenge handshake and rotating resume tokens.
 
 This is an engine foundation, not yet a playable networked Flutter app. See
 [ARCHITECTURE.md](ARCHITECTURE.md) and
