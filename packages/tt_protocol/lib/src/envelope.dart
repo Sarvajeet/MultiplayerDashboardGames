@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:tt_transport/tt_transport.dart';
 
 const int _maxSafeInteger = 0x1fffffffffffff;
+const int _maxSafeSignedInteger = 0xfffffffffffff;
 
 sealed class ProtocolBody {
   const ProtocolBody();
@@ -59,7 +60,7 @@ final class ActionRequest extends ProtocolBody {
       throw ArgumentError('Action request requires an id and action bytes.');
     }
     if (estimatedHostTimeMicros != null) {
-      _validateCounter(estimatedHostTimeMicros!, 'estimatedHostTimeMicros');
+      _validateSigned(estimatedHostTimeMicros!, 'estimatedHostTimeMicros');
     }
   }
 
@@ -535,9 +536,9 @@ final class _ProtoWriter {
   }
 
   void sint(int number, int value) {
-    _validateCounter(value, 'protobuf value');
+    _validateSigned(value, 'protobuf value');
     _tag(number, 0);
-    _varint((value << 1) ^ (value >> 63));
+    _varint((value << 1) ^ (value < 0 ? -1 : 0));
   }
 
   void string(int number, String value) => bytes(number, utf8.encode(value));
@@ -703,6 +704,16 @@ List<String> _repeatedStrings(List<_ProtoField> fields, int number) =>
 
 bool _hasField(List<_ProtoField> fields, int number) =>
     fields.any((field) => field.number == number);
+
+void _validateSigned(int value, String name) {
+  if (value < -_maxSafeSignedInteger || value > _maxSafeSignedInteger) {
+    throw ArgumentError.value(
+      value,
+      name,
+      'Must be within the safe signed integer range.',
+    );
+  }
+}
 
 void _validateCounter(int value, String name) {
   if (value < 0 || value > _maxSafeInteger) {
