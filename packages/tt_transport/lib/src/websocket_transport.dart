@@ -112,10 +112,8 @@ final class WebSocketHost {
         );
       }
     } catch (_) {
-      if (!request.response.headersSent) {
-        request.response.statusCode = HttpStatus.badRequest;
-        await request.response.close();
-      }
+      // The upgrade handshake may already have committed or closed the
+      // response, so do not attempt to write a second HTTP response here.
     }
   }
 
@@ -260,7 +258,6 @@ final class _IoWebSocketConnection implements TransportConnection {
       );
     }
     _socket.add(message);
-    await _socket.flush();
   }
 
   @override
