@@ -21,9 +21,11 @@ The `shared-game-engine` branch contains a tested pure-Dart foundation.
 | `packages/tt_protocol` | Versioned Protocol Buffers schema, Dart wire codec, typed peer and authoritative action endpoint |
 
 The WebSocket transport and versioned protocol packages are now in place.
-Protocol action requests can be decoded and passed through the shared
-`AuthoritativeGameSession`, with accept/reject receipts returned to the peer.
-Pairing/authentication, relay, persistence and Flutter clients remain follow-on work.
+The protocol session gateway now connects controller and board peers to the
+same authoritative session. It returns action receipts, refreshes snapshots,
+answers heartbeat messages and filters events for each audience. Player identity
+must already be authenticated by a pairing/session layer; pairing, relay,
+persistence and Flutter clients remain follow-on work.
 
 ## Shared-engine principle
 
@@ -51,9 +53,9 @@ their configuration, rule differences, scoring and presentation.
   Clash and Eight Switch are two configurations of that same engine.
 - `tt_transport`: binary WebSocket host/client connections with bounded
   frames and a certificate-validation hook for pinned TLS connections.
-- `tt_protocol`: a versioned Protocol Buffers schema and Dart wire codec for
-  lobby/session messages, actions, results, snapshots, event batches and
-  heartbeats; its action endpoint delegates to the shared authoritative runtime.
+- `tt_protocol`: versioned Protocol Buffers schema and Dart wire codec, typed
+  peer, public/private snapshot projector and a board/controller session
+  gateway that delegates actions to the shared authoritative runtime.
 
 This is an engine foundation, not yet a playable networked Flutter app. See
 [ARCHITECTURE.md](ARCHITECTURE.md) and
