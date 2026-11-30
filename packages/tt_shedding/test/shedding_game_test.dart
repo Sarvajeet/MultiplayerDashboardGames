@@ -1,0 +1,108 @@
+import 'package:test/test.dart';
+import 'package:tt_engine/tt_engine.dart';
+import 'package:tt_shedding/tt_shedding.dart';
+
+void main() {
+  const seats = ['a', 'b', 'c'];
+
+  group('SheddingGame family engine', () {
+    test('same seed and config produce identical initial deals', () {
+      final game = SheddingGame();
+      final a = game.setup(GameConfig(), seats, SeededRng(1234));
+      final b = game.setup(GameConfig(), seats, SeededRng(1234));
+
+      for (final seat in seats) {
+        expect(
+          a.hands[seat]!.map((card) => card.id).toList(),
+          b.hands[seat]!.map((card) => card.id).toList(),
+        );
+      }
+      expect(a.topCard.id, b.topCard.id);
+    });
+
+    test('supports per-title configuration without a new engine', () {
+      final game = SheddingGame();
+      final state = game.setup(
+        GameConfig({'cardsPerPlayer': 5}),
+        seats,
+        SeededRng(5),
+      );
+
+      for (final seat in seats) {
+        expect(state.hands[seat], hasLength(5));
+      }
+    });
+
+    test('rejects duplicate and out-of-range seats', () {
+      final game = SheddingGame();
+      expect(
+        () => game.setup(GameConfig(), ['a', 'a'], SeededRng(1)),
+        throwsArgumentError,
+      );
+      expect(
+        () => game.setup(
+          GameConfig(),
+          ['a'],
+          SeededRng(1),
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('private view contains only the requesting seat hand', () {
+      final game = SheddingGame();
+      final state = game.setup(GameConfig(), seats, SeededRng(987));
+      final privateA = game.privateView(state, 'a');
+      final privateB = game.privateView(state, 'b');
+
+      expect(privateA.hand, state.hands['a']);
+      expect(privateB.hand, state.hands['b']);
+      expect(
+        privateA.hand.map((card) => card.id).toSet().intersection(
+              privateB.hand.map((card) => card.id).toSet(),
+            ),
+        isEmpty,
+      );
+      expect(game.publicView(state).handCounts['a'], 7);
+    });
+
+    test('only the active seat receives legal actions', () {
+      final game = SheddingGame();
+      final state = game.setup(GameConfig(), seats, SeededRng(9));
+
+      expect(game.legalActions(state, state.currentSeat), isNotEmpty);
+      expect(game.legalActions(state, 'b'), isEmpty);
+    });
+
+    test('accepted actions produce a new state without mutating the old one',
+        () {
+      final game = SheddingGame();
+      final state = game.setup(GameConfig(), seats, SeededRng(42));
+      final seat = state.currentSeat;
+      final action = game.legalActions(state, seat).first;
+      final transition = game.apply(state, seat, action, SeededRng(7));
+
+      expect(transition, isA<Applied<SheddingState>>());
+      final next = (transition as Applied<SheddingState>).next;
+      expect(next, isNot(same(state)));
+      expect(state.currentPlayerIndex, 0);
+    });
+
+    test('rejects actions from the wrong seat', () {
+      final game = SheddingGame();
+      final state = game.setup(GameConfig(), seats, SeededRng(42));
+      final result = game.apply(
+        state,
+        'not-current-player',
+        const DrawSheddingCard(),
+        SeededRng(1),
+      );
+
+      expect(result, isA<Rejected<SheddingState>>());
+      expect(
+        (result as Rejected<SheddingState>).reason,
+        RejectReason.notYourTurn,
+      );
+    });
+  });
+}
