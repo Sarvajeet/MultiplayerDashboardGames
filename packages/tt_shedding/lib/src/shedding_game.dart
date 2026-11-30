@@ -200,7 +200,7 @@ final class SheddingGame
 
     // A wild opening card would require an extra colour choice. Keep setup
     // deterministic and simple by moving it to the bottom of the draw pile.
-    while (cards.isNotEmpty && cards.last.isWild) {
+    while (cards.isNotEmpty && cards.last.kind != CardKind.number) {
       cards.insert(0, cards.removeLast());
     }
     final opening = cards.removeLast();
