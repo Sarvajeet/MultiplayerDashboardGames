@@ -129,6 +129,44 @@ void main() {
     }
   });
 
+
+  test('closes an unauthenticated peer when its challenge expires', () async {
+    final authority = PairingAuthority(
+      sessionId: 'table-1',
+      protocolMajor: 1,
+      challengeLifetimeMs: 20,
+      randomBytes: _deterministicRandom(),
+    );
+    final pair = _MemoryTransport.pair();
+    final client = ProtocolPeer(pair.$1);
+    final host = ProtocolPeer(pair.$2);
+    final handshake = ProtocolPairingHandshake(
+      peer: host,
+      authority: authority,
+      nowEpochMs: () => 101,
+      onAuthenticated: (_) => fail('An idle peer must not authenticate.'),
+    );
+    final incoming = StreamIterator<Envelope>(client.messages);
+
+    try {
+      await handshake.start();
+      expect(await incoming.moveNext(), isTrue);
+      expect(incoming.current.body, isA<Challenge>());
+      expect(await incoming.moveNext().timeout(
+        const Duration(seconds: 2),
+      ), isTrue);
+      final notice = incoming.current.body as Notice;
+      expect(notice.kind, 'pairing-rejected');
+      expect(notice.arguments, [PairingFailure.challengeExpired.name]);
+      expect(handshake.isAuthenticated, isFalse);
+    } finally {
+      await incoming.cancel();
+      await handshake.close();
+      await client.close();
+      await host.close();
+    }
+  });
+
   test('accepts a rotated resume token on a new connection', () async {
     final authority = _authority();
     final invite = authority.createInvite(
