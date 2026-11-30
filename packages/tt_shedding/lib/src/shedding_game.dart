@@ -238,20 +238,57 @@ final class SheddingGame
   SheddingGame({
     this.rules = const SheddingRules(),
     this.deck = const UnoStyleDeck(),
-  });
+    GameInfo? gameInfo,
+  }) : _gameInfo = gameInfo ??
+            const GameInfo(
+              id: 'shedding.family',
+              name: 'Shedding Family',
+              version: 1,
+              minPlayers: 2,
+              maxPlayers: 8,
+              tags: {'cards', 'turn-based', 'family-engine'},
+            );
+
+  /// A named title configuration backed by the shared shedding engine.
+  factory SheddingGame.colourClash({
+    SheddingRules rules = const SheddingRules(),
+  }) =>
+      SheddingGame(
+        rules: rules,
+        deck: const UnoStyleDeck(),
+        gameInfo: const GameInfo(
+          id: 'colour-clash',
+          name: 'Colour Clash',
+          version: 1,
+          minPlayers: 2,
+          maxPlayers: 8,
+          tags: {'cards', 'shedding', 'family'},
+        ),
+      );
+
+  /// A classic 52-card shedding variant where eights change the active suit.
+  factory SheddingGame.eightSwitch({
+    SheddingRules rules = const SheddingRules(cardsPerPlayer: 5),
+  }) =>
+      SheddingGame(
+        rules: rules,
+        deck: const ClassicEightsDeck(),
+        gameInfo: const GameInfo(
+          id: 'eight-switch',
+          name: 'Eight Switch',
+          version: 1,
+          minPlayers: 2,
+          maxPlayers: 8,
+          tags: {'cards', 'shedding', 'family'},
+        ),
+      );
 
   final SheddingRules rules;
   final SheddingDeckDefinition deck;
+  final GameInfo _gameInfo;
 
   @override
-  GameInfo get info => const GameInfo(
-        id: 'shedding.family',
-        name: 'Shedding Family',
-        version: 1,
-        minPlayers: 2,
-        maxPlayers: 8,
-        tags: {'cards', 'turn-based', 'family-engine'},
-      );
+  GameInfo get info => _gameInfo;
 
   @override
   SheddingState setup(
