@@ -245,7 +245,7 @@ final class TrickTakingGame
               name: 'Trick-taking Family',
               version: 1,
               minPlayers: 2,
-              maxPlayers: 4,
+              maxPlayers: 6,
               tags: {'cards', 'trick-taking', 'family-engine'},
             );
 
@@ -270,8 +270,8 @@ final class TrickTakingGame
       'cardsPerPlayer',
       fallback: rules.cardsPerPlayer ?? cards.length ~/ seats.length,
     );
-    if (count < 1 || count * seats.length != cards.length) {
-      throw ArgumentError('The selected deck must deal evenly to every player.');
+    if (count < 1 || count * seats.length > cards.length) {
+      throw ArgumentError('The selected deal exceeds the available deck.');
     }
 
     final maximumBid = rules.maximumBid ?? count;
