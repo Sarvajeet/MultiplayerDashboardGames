@@ -23,6 +23,8 @@ slice:
 
 - Immutable generic card, deck, hand and pile containers. Deck shuffling uses
   the injected deterministic RNG.
+- Grid, axial-hex and linear-track board models, generic board tokens and
+  deterministic polyhedral dice rolls.
 - Lobby seats with stable seat/player identifiers, readiness and connection
   state.
 - Host-only game start and close operations, plus a monotonic table version.
