@@ -6,6 +6,19 @@ void main() {
   const seats = ['a', 'b', 'c'];
 
   group('SheddingGame family engine', () {
+    test('ships named titles as configurations of the same engine', () {
+      final colourClash = SheddingGame.colourClash();
+      final eightSwitch = SheddingGame.eightSwitch();
+
+      expect(colourClash.runtimeType, eightSwitch.runtimeType);
+      expect(colourClash.info.id, 'colour-clash');
+      expect(eightSwitch.info.id, 'eight-switch');
+      expect(
+        eightSwitch.setup(GameConfig(), seats, SeededRng(8))
+            .hands['a'],
+        hasLength(5),
+      );
+    });
     test('same seed and config produce identical initial deals', () {
       final game = SheddingGame();
       final a = game.setup(GameConfig(), seats, SeededRng(1234));
