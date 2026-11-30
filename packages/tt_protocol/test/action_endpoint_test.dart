@@ -1,11 +1,54 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:tt_engine/tt_engine.dart';
 import 'package:tt_protocol/tt_protocol.dart';
 import 'package:tt_transport/tt_transport.dart';
+
+class _MemoryTransport implements TransportConnection {
+  _MemoryTransport._();
+
+  static ({
+    _MemoryTransport client,
+    _MemoryTransport server,
+  }) pair() {
+    final client = _MemoryTransport._();
+    final server = _MemoryTransport._();
+    client._other = server;
+    server._other = client;
+    return (client: client, server: server);
+  }
+
+  late final _MemoryTransport _other;
+  final StreamController<Uint8List> _messages =
+      StreamController<Uint8List>();
+  bool _open = true;
+
+  @override
+  Stream<Uint8List> get messages => _messages.stream;
+
+  @override
+  bool get isOpen => _open;
+
+  @override
+  bool get isSecure => false;
+
+  @override
+  Future<void> send(Uint8List message) async {
+    if (!_open || !_other._open) {
+      throw StateError('Transport pair is closed.');
+    }
+    _other._messages.add(Uint8List.fromList(message));
+  }
+
+  @override
+  Future<void> close({int? code, String? reason}) async {
+    if (!_open) return;
+    _open = false;
+    await _messages.close();
+  }
+}
 
 enum _Action { increment }
 
@@ -95,24 +138,9 @@ void main() {
       seed: 7,
       nowEpochMs: 104,
     );
-    final accepted = Completer<TransportConnection>();
-    final host = await WebSocketHost.bind(
-      address: InternetAddress.loopbackIPv4,
-      onConnection: accepted.complete,
-    );
-    final clientTransport = await WebSocketClient.connect(
-      Uri(
-        scheme: 'ws',
-        host: InternetAddress.loopbackIPv4.address,
-        port: host.port,
-        path: '/ws',
-      ),
-    );
-    final serverTransport = await accepted.future.timeout(
-      const Duration(seconds: 3),
-    );
-    final client = ProtocolPeer(clientTransport);
-    final server = ProtocolPeer(serverTransport);
+    final transports = _MemoryTransport.pair();
+    final client = ProtocolPeer(transports.client);
+    final server = ProtocolPeer(transports.server);
     final endpoint = AuthoritativeActionEndpoint<int, _Action, int, String>(
       peer: server,
       session: game,
@@ -172,7 +200,6 @@ void main() {
       await endpoint.close();
       await client.close();
       await server.close();
-      await host.close();
     }
   });
 
@@ -184,24 +211,9 @@ void main() {
       seed: 7,
       nowEpochMs: 104,
     );
-    final accepted = Completer<TransportConnection>();
-    final host = await WebSocketHost.bind(
-      address: InternetAddress.loopbackIPv4,
-      onConnection: accepted.complete,
-    );
-    final clientTransport = await WebSocketClient.connect(
-      Uri(
-        scheme: 'ws',
-        host: InternetAddress.loopbackIPv4.address,
-        port: host.port,
-        path: '/ws',
-      ),
-    );
-    final serverTransport = await accepted.future.timeout(
-      const Duration(seconds: 3),
-    );
-    final client = ProtocolPeer(clientTransport);
-    final server = ProtocolPeer(serverTransport);
+    final transports = _MemoryTransport.pair();
+    final client = ProtocolPeer(transports.client);
+    final server = ProtocolPeer(transports.server);
     final endpoint = AuthoritativeActionEndpoint<int, _Action, int, String>(
       peer: server,
       session: game,
@@ -235,7 +247,6 @@ void main() {
       await endpoint.close();
       await client.close();
       await server.close();
-      await host.close();
     }
   });
 }
