@@ -74,7 +74,6 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
   final StreamController<Object> _errors = StreamController<Object>();
   final Set<Future<void>> _inFlight = {};
   StreamSubscription<Envelope>? _subscription;
-  int _outgoingSequence = 0;
   bool _closed = false;
 
   bool get isBoardConnection => playerId == null;
@@ -191,12 +190,11 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
     ProtocolBody body, {
     required int acknowledgement,
   }) =>
-      peer.send(Envelope(
+      peer.sendNext(
         protocolMajor: protocolMajor,
-        sequence: ++_outgoingSequence,
         acknowledgement: acknowledgement,
         body: body,
-      ));
+      );
 
   Future<void> close() async {
     if (_closed) return;
