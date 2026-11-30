@@ -42,6 +42,7 @@ final class ProtocolSessionHub<S, A, PV, IV> {
   ProtocolSessionGateway<S, A, PV, IV> attachController({
     required ProtocolPeer peer,
     required String playerId,
+    Stream<Envelope>? incomingMessages,
   }) {
     if (playerId.trim().isEmpty) {
       throw ArgumentError('playerId cannot be empty.');
@@ -53,6 +54,7 @@ final class ProtocolSessionHub<S, A, PV, IV> {
       peer: peer,
       playerId: playerId,
       decodeAction: decodeAction,
+      incomingMessages: incomingMessages,
     );
   }
 
@@ -65,6 +67,7 @@ final class ProtocolSessionHub<S, A, PV, IV> {
     required ProtocolPeer peer,
     String? playerId,
     ProtocolActionDecoder<A>? decodeAction,
+    Stream<Envelope>? incomingMessages,
   }) {
     if (_closed) throw StateError('Session hub is closed.');
     late final ProtocolSessionGateway<S, A, PV, IV> gateway;
@@ -72,6 +75,7 @@ final class ProtocolSessionHub<S, A, PV, IV> {
       peer: peer,
       session: session,
       encoder: encoder,
+      incomingMessages: incomingMessages,
       playerId: playerId,
       decodeAction: decodeAction,
       nowEpochMs: nowEpochMs,
