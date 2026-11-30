@@ -9,10 +9,11 @@ typedef AuthenticatedPeerHandler = FutureOr<void> Function(
 
 /// Challenge/Hello/Welcome handshake for one newly accepted WebSocket peer.
 ///
-/// On success the message subscription is released and [onAuthenticated] is
-/// invoked. The caller can then attach a [ProtocolSessionGateway] to the same
-/// peer. The supplied [playerId] must come from the returned authenticated
-/// identity, never from an untrusted client payload.
+/// On success the handshake keeps the peer's single message subscription and
+/// forwards later frames into [authenticatedMessages]. The caller can attach a
+/// [ProtocolSessionGateway] to that stream. The supplied [playerId] must come
+/// from the returned authenticated identity, never from an untrusted client
+/// payload.
 final class ProtocolPairingHandshake {
   ProtocolPairingHandshake({
     required this.peer,
