@@ -46,7 +46,7 @@ class _MemoryTransport implements TransportConnection {
   Future<void> close({int? code, String? reason}) async {
     if (!_open) return;
     _open = false;
-    await _messages.close();
+    unawaited(_messages.close());
   }
 }
 
