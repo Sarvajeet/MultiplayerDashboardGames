@@ -199,6 +199,7 @@ void main() {
 
       expect(await controllerIncoming.moveNext(), isTrue);
       final challenge = controllerIncoming.current.body as Challenge;
+      expect(controllerIncoming.current.sequence, 1);
       await controller.send(Envelope(
         protocolMajor: 1,
         sequence: 1,
@@ -219,11 +220,13 @@ void main() {
 
       expect(await controllerIncoming.moveNext(), isTrue);
       expect(controllerIncoming.current.body, isA<Welcome>());
+      expect(controllerIncoming.current.sequence, 2);
       await connected.future.timeout(const Duration(seconds: 3));
       expect(host.activeConnections, 2);
 
       expect(await controllerIncoming.moveNext(), isTrue);
       final initial = controllerIncoming.current.body as Snapshot;
+      expect(controllerIncoming.current.sequence, 3);
       expect(utf8.decode(initial.privateView), 'hand-seat-a-0');
 
       await controller.send(Envelope(
@@ -239,13 +242,16 @@ void main() {
 
       expect(await controllerIncoming.moveNext(), isTrue);
       expect((controllerIncoming.current.body as ActionResult).accepted, isTrue);
+      expect(controllerIncoming.current.sequence, 4);
       expect(await controllerIncoming.moveNext(), isTrue);
+      expect(controllerIncoming.current.sequence, 5);
       expect(
         (controllerIncoming.current.body as EventBatch).events.map(utf8.decode),
         ['score:1', 'private:secret-seat-a'],
       );
       expect(await controllerIncoming.moveNext(), isTrue);
       final updatedController = controllerIncoming.current.body as Snapshot;
+      expect(controllerIncoming.current.sequence, 6);
       expect(utf8.decode(updatedController.privateView), 'hand-seat-a-1');
 
       expect(await boardIncoming.moveNext(), isTrue);
