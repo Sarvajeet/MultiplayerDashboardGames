@@ -50,8 +50,8 @@ stack.
 ## Build sequence
 
 1. Stabilise the core contract, deterministic RNG and privacy/event model.
-2. Extract the existing sUNO rules into a reusable shedding-family engine.
-3. Build a second shedding title using configuration only to prove reuse.
+2. Extend the first shedding-family implementation with pluggable deck definitions and match predicates.
+3. Build a second shedding title as a family configuration, not a fork, to prove reuse.
 4. Build Codebreakers as the first party/clue family, using the same platform
    session, phases, audience and scoring services.
 5. Build trick-taking once, then add Call Break, Hearts and Spades as variants.
