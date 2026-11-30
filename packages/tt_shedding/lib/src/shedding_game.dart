@@ -181,12 +181,19 @@ final class SheddingGame
       throw ArgumentError('Seat identifiers must be unique.');
     }
 
+    final cardsPerPlayer = config.value<int>(
+      'cardsPerPlayer',
+      fallback: rules.cardsPerPlayer,
+    );
+    if (cardsPerPlayer < 1 || cardsPerPlayer * seats.length >= 108) {
+      throw ArgumentError('cardsPerPlayer is outside the supported range.');
+    }
     final cards = _standardDeck();
     _shuffle(cards, rng);
     final hands = <SeatId, List<SheddingCard>>{
       for (final seat in seats)
         seat: List<SheddingCard>.generate(
-          rules.cardsPerPlayer,
+          cardsPerPlayer,
           (_) => cards.removeLast(),
         ),
     };
@@ -320,7 +327,7 @@ final class SheddingGame
         }
       } else if (card.kind == CardKind.skip) {
         nextIndex = _advance(nextIndex, direction, state.seats.length, steps: 2);
-      } else if (pendingDraw == 0) {
+      } else if (card.isDrawCard || pendingDraw == 0) {
         nextIndex = _advance(nextIndex, direction, state.seats.length);
       }
 
@@ -390,11 +397,13 @@ final class SheddingGame
       }
       return true;
     }
-    return card.color == state.activeColor ||
-        card.kind == state.topCard.kind ||
-        (card.kind == CardKind.number &&
-            state.topCard.kind == CardKind.number &&
-            card.number == state.topCard.number);
+    if (card.color == state.activeColor) return true;
+    if (card.kind == CardKind.number &&
+        state.topCard.kind == CardKind.number) {
+      return card.number == state.topCard.number;
+    }
+    return card.kind != CardKind.number &&
+        card.kind == state.topCard.kind;
   }
 
   bool _matchesLegal(
@@ -413,7 +422,9 @@ final class SheddingGame
             orElse: () => const PlaySheddingCard(''),
           );
       return card.cardId.isNotEmpty &&
-          (!action.chosenColorRequired || action.chosenColor != null);
+          (card.chosenColor == null
+              ? action.chosenColor == null
+              : action.chosenColor != null);
     }
     return false;
   }
@@ -481,8 +492,4 @@ final class SheddingGame
     }
     return cards;
   }
-}
-
-extension on PlaySheddingCard {
-  bool get chosenColorRequired => true;
 }
