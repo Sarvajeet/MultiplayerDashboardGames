@@ -19,6 +19,7 @@ the `shared-game-engine` branch.
 | `ARCHITECTURE.md` | Product and technical architecture |
 | `docs/GAME_FAMILIES.md` | Reuse strategy and game-family roadmap |
 | `packages/tt_engine` | Shared game contract, stages, audiences, transitions and deterministic RNG |
+| `packages/tt_shedding` | First reusable shedding-family rules engine, with private hands and public table views |
 
 The Flutter application, networking package and individual game-family
 packages are planned follow-on work. They are not present in this branch yet.
@@ -61,8 +62,8 @@ cryptographic random-number generator.
 ## Build sequence
 
 1. Stabilise and test the shared engine contract.
-2. Extract reusable shedding mechanics and migrate the first shedding title.
-3. Prove family reuse by implementing another shedding variant through config.
+2. Extend the shedding engine with pluggable deck definitions and match predicates.
+3. Prove family reuse by implementing another shedding variant through configuration, without forking the engine.
 4. Add shared party/clue mechanics and build Codebreakers as the first party title.
 5. Implement trick-taking once, then add Call Break, Hearts and Spades as variants.
 6. Add the Flutter board/controller UI and shared networking/session layer.
