@@ -38,6 +38,8 @@ final class ProtocolPairingHandshake {
   final AuthenticatedPeerHandler onAuthenticated;
 
   final StreamController<Object> _errors = StreamController<Object>();
+  final StreamController<Envelope> _authenticatedMessages =
+      StreamController<Envelope>();
   StreamSubscription<Envelope>? _subscription;
   int _outgoingSequence = 0;
   bool _busy = false;
@@ -47,6 +49,10 @@ final class ProtocolPairingHandshake {
   bool get isAuthenticated => _authenticated;
   bool get isClosed => _closed;
   Stream<Object> get errors => _errors.stream;
+
+  /// Messages received after authentication, buffered until the game gateway
+  /// subscribes. This avoids re-listening to ProtocolPeer.messages.
+  Stream<Envelope> get authenticatedMessages => _authenticatedMessages.stream;
 
   /// Begins the handshake by sending a fresh host challenge.
   Future<void> start() async {
@@ -59,6 +65,7 @@ final class ProtocolPairingHandshake {
       onError: (Object error, StackTrace stackTrace) {
         if (!_errors.isClosed) _errors.add(error);
       },
+      onDone: _finish,
     );
 
     final challenge = authority.issueChallenge(nowEpochMs: nowEpochMs());
@@ -69,7 +76,14 @@ final class ProtocolPairingHandshake {
   }
 
   void _onEnvelope(Envelope envelope) {
-    if (_closed || _authenticated || _busy) return;
+    if (_closed) return;
+    if (_authenticated) {
+      if (!_authenticatedMessages.isClosed) {
+        _authenticatedMessages.add(envelope);
+      }
+      return;
+    }
+    if (_busy) return;
     if (envelope.body is! Hello) {
       _busy = true;
       unawaited(_reject(
@@ -93,16 +107,15 @@ final class ProtocolPairingHandshake {
         nowEpochMs: nowEpochMs(),
         stateVersion: stateVersion,
       );
-      // Release the handshake listener before Welcome is sent. Any controller
-      // frames arriving during the gateway handoff are buffered by ProtocolPeer.
-      await _subscription?.cancel();
-      _subscription = null;
+      // Keep the single peer subscription and route all subsequent messages
+      // into a dedicated stream. Its controller buffers until the gateway
+      // subscribes, without changing ProtocolPeer's stream contract.
       await _send(
         authenticated.welcome,
         acknowledgement: envelope.sequence,
       );
-      await onAuthenticated(authenticated);
       _authenticated = true;
+      await onAuthenticated(authenticated);
     } on PairingException catch (error) {
       await _reject(envelope.sequence, error.failure);
     } catch (error, stackTrace) {
@@ -148,6 +161,18 @@ final class ProtocolPairingHandshake {
     _subscription = null;
     if (!_authenticated) {
       await peer.close(code: code, reason: reason);
+    }
+    if (!_authenticatedMessages.isClosed) {
+      unawaited(_authenticatedMessages.close());
+    }
+    if (!_errors.isClosed) unawaited(_errors.close());
+  }
+
+  void _finish() {
+    if (_closed) return;
+    _closed = true;
+    if (!_authenticatedMessages.isClosed) {
+      unawaited(_authenticatedMessages.close());
     }
     if (!_errors.isClosed) unawaited(_errors.close());
   }
