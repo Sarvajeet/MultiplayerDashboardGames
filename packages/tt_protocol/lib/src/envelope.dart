@@ -530,10 +530,7 @@ final class ProtocolPeer {
     this.transport, {
     Set<int> supportedProtocolMajors = const {1},
   }) : supportedProtocolMajors = Set.unmodifiable(supportedProtocolMajors) {
-    _incoming = StreamController<Envelope>.broadcast(
-      onListen: _schedulePendingDrain,
-      sync: true,
-    );
+    _incoming = StreamController<Envelope>();
     if (this.supportedProtocolMajors.isEmpty ||
         this.supportedProtocolMajors.any((major) => major < 1)) {
       throw ArgumentError('At least one positive protocol major is required.');
@@ -550,7 +547,6 @@ final class ProtocolPeer {
   final TransportConnection transport;
   final Set<int> supportedProtocolMajors;
   late final StreamController<Envelope> _incoming;
-  final List<Envelope> _pendingMessages = [];
   late final StreamSubscription<Uint8List> _subscription;
   bool _closed = false;
 
@@ -560,27 +556,6 @@ final class ProtocolPeer {
   Future<void> send(Envelope envelope) =>
       transport.send(EnvelopeCodec.encode(envelope));
 
-  void _publish(Envelope envelope) {
-    if (_incoming.isClosed) return;
-    if (_incoming.hasListener) {
-      _incoming.add(envelope);
-    } else {
-      _pendingMessages.add(envelope);
-    }
-  }
-
-  void _schedulePendingDrain() {
-    // Broadcast-controller onListen can run before hasListener becomes
-    // observable. Drain on the next microtask, after subscription is installed.
-    scheduleMicrotask(_drainPendingMessages);
-  }
-
-  void _drainPendingMessages() {
-    while (_incoming.hasListener && _pendingMessages.isNotEmpty) {
-      _incoming.add(_pendingMessages.removeAt(0));
-    }
-  }
-
   void _onMessage(Uint8List bytes) {
     try {
       final envelope = EnvelopeCodec.decode(bytes);
@@ -589,7 +564,7 @@ final class ProtocolPeer {
           'Unsupported protocol major: ' + envelope.protocolMajor.toString(),
         );
       }
-      _publish(envelope);
+      if (!_incoming.isClosed) _incoming.add(envelope);
     } catch (error, stackTrace) {
       if (!_incoming.isClosed) _incoming.addError(error, stackTrace);
       unawaited(close(
@@ -604,7 +579,6 @@ final class ProtocolPeer {
     _closed = true;
     await _subscription.cancel();
     await transport.close(code: code, reason: reason);
-    _pendingMessages.clear();
     if (!_incoming.isClosed) unawaited(_incoming.close());
   }
 
