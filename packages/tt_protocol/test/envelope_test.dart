@@ -11,6 +11,7 @@ class _FakeTransport implements TransportConnection {
       StreamController<Uint8List>();
   bool _open = true;
   bool closeCalled = false;
+  final Completer<void> closed = Completer<void>();
 
   @override
   Stream<Uint8List> get messages => _messages.stream;
@@ -32,6 +33,7 @@ class _FakeTransport implements TransportConnection {
     _open = false;
     closeCalled = true;
     await _messages.close();
+    if (!closed.isCompleted) closed.complete();
   }
 }
 
@@ -49,7 +51,7 @@ void main() {
         clientActionId: 'move-123',
         baseVersion: 42,
         action: [0, 1, 2, 255],
-        estimatedHostTimeMicros: 1500,
+        estimatedHostTimeMicros: -1500,
       ));
       final bytes = EnvelopeCodec.encode(envelope);
       final decoded = EnvelopeCodec.decode(bytes);
@@ -61,7 +63,7 @@ void main() {
       expect(body.clientActionId, 'move-123');
       expect(body.baseVersion, 42);
       expect(body.action, [0, 1, 2, 255]);
-      expect(body.estimatedHostTimeMicros, 1500);
+      expect(body.estimatedHostTimeMicros, -1500);
       expect(bytes.take(6), [8, 1, 16, 21, 24, 17]);
     });
 
@@ -222,7 +224,7 @@ void main() {
         const Duration(seconds: 2),
       );
       expect(error, isA<FormatException>());
-      await Future<void>.delayed(Duration.zero);
+      await transport.closed.future.timeout(const Duration(seconds: 2));
       expect(transport.closeCalled, isTrue);
 
       await subscription.cancel();
