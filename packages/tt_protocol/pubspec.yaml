@@ -1,0 +1,13 @@
+name: tt_protocol
+description: Versioned Protocol Buffers wire envelope for Tabletop sessions.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  tt_transport:
+    path: ../tt_transport
+
+dev_dependencies:
+  test: ^1.25.8
