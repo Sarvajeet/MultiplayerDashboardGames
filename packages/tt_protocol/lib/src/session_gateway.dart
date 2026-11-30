@@ -29,6 +29,7 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
     int Function()? nowMicros,
     this.protocolMajor = 1,
     this.onActionApplied,
+    ActionRequestDeduplicator? deduplicator,
   })  : projector = ProtocolSessionProjector(
           session: session,
           encoder: encoder,
@@ -43,6 +44,7 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
                     ((_) => throw ArgumentError(
                           'A controller connection requires an action decoder.',
                         )),
+                deduplicator: deduplicator ?? ActionRequestDeduplicator(),
                 nowEpochMs: nowEpochMs,
                 protocolMajor: protocolMajor,
               ),
@@ -171,6 +173,11 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
       outcome.result,
       acknowledgement: envelope.sequence,
     );
+
+    if (outcome.isDuplicate) {
+      await sendSnapshot(acknowledgement: envelope.sequence);
+      return;
+    }
 
     if (outcome.result.accepted && onActionApplied != null) {
       await onActionApplied!(this, outcome, envelope.sequence);
