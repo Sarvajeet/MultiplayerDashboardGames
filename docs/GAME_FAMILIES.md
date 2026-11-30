@@ -55,7 +55,9 @@ is accepted, it fans the same authoritative state version out to all connected
 views. Each gateway independently filters the accepted events and builds its
 own snapshot, so the actor, other controllers and the board remain synchronised
 without sharing private hands. Timer- or host-driven events can use the same
-hub broadcast path.
+hub broadcast path. `ProtocolTableHost` now assembles the pairing server and
+session hub: the host binds once, creates a seat-bound invite, authenticates a
+phone, and automatically attaches its gateway to the same table.
 
 The pairing layer in `tt_protocol` now issues one-use tickets bound to a
 player/seat, sends a short-lived nonce challenge, validates an HMAC-SHA256 proof,
@@ -82,9 +84,9 @@ wire encoding, with unknown fields skipped for forward compatibility. Plain
 `ws://` is used by loopback tests. Production clients must validate the paired
 host certificate using the TLS certificate-validation hook. Certificate
 provisioning, QR issuance UI, token persistence, cloud relay, durable game
-snapshots and Flutter clients remain follow-on work. The session hub and
-pairing server are host-side building blocks; a complete Flutter host/controller
-application and production deployment configuration are not in this branch yet.
+snapshots and Flutter clients remain follow-on work. The table host is a tested
+Dart integration layer, not a complete Flutter host/controller application or
+production deployment configuration.
 
 ## Initial families
 
