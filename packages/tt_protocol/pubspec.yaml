@@ -6,6 +6,8 @@ environment:
   sdk: '>=3.4.0 <4.0.0'
 
 dependencies:
+  tt_engine:
+    path: ../tt_engine
   tt_transport:
     path: ../tt_transport
 
