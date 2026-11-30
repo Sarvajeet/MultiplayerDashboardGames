@@ -71,10 +71,11 @@ final class ProtocolPairingHandshake {
   void _onEnvelope(Envelope envelope) {
     if (_closed || _authenticated || _busy) return;
     if (envelope.body is! Hello) {
-      _reject(
+      _busy = true;
+      unawaited(_reject(
         envelope.sequence,
         PairingFailure.invalidProof,
-      );
+      ));
       return;
     }
 
@@ -92,14 +93,16 @@ final class ProtocolPairingHandshake {
         nowEpochMs: nowEpochMs(),
         stateVersion: stateVersion,
       );
+      // Release the handshake listener before Welcome is sent. Any controller
+      // frames arriving during the gateway handoff are buffered by ProtocolPeer.
+      await _subscription?.cancel();
+      _subscription = null;
       await _send(
         authenticated.welcome,
         acknowledgement: envelope.sequence,
       );
-      _authenticated = true;
-      await _subscription?.cancel();
-      _subscription = null;
       await onAuthenticated(authenticated);
+      _authenticated = true;
     } on PairingException catch (error) {
       await _reject(envelope.sequence, error.failure);
     } catch (error, stackTrace) {
