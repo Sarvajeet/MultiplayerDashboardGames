@@ -23,6 +23,7 @@ jobs:
           - packages/tt_shedding
           - packages/tt_transport
           - packages/tt_protocol
+          - packages/tt_trick_taking
     defaults:
       run:
         working-directory: ${{ matrix.package }}
