@@ -1,0 +1,60 @@
+# Game Families and Shared Engine Strategy
+
+The product is one tabletop platform with reusable game systems, not a set of
+independent game apps. Every game depends on `packages/tt_engine` and plugs
+into the same `GameDefinition<S, A, PublicView, PrivateView>` contract.
+The host, lobby, networking, reconnect, replay, bot runner and seat management
+must remain game-agnostic.
+
+## Reuse at three levels
+
+1. **Platform services (build once):** sessions, seats, host authority,
+   versioning, event routing, privacy projection, reconnect, bots, replay,
+   timers and networking.
+2. **Game-family engines (build once per family):** shared rules workflows
+   and data models, configured per title.
+3. **Game definitions (small per title):** setup/configuration, the few rules
+   that differ, scoring, art/theme and public/private view composition.
+
+## Initial families
+
+| Family engine | Shared mechanics | Games unlocked |
+|---|---|---|
+| Shedding | Deck/deal, hand management, match predicates, draw/discard, penalties, stacking and finish detection | sUNO-style, Crazy Eights-style, Mau-Mau-style |
+| Trick-taking | Deal, bids, follow-suit, trump, trick winner, team/individual scoring | Call Break, Hearts, Spades, 29, Court Piece |
+| Rummy / meld | Draw/discard, sets, runs, joker rules, meld validation, deadwood scoring | Indian Rummy, Gin Rummy, Canasta-style |
+| Climbing | Combination generation, beat-or-pass, round reset, finish order | President, Big Two-style |
+| Drafting | Shared market, private picks, simultaneous reveal, pass direction, round scoring | Sushi-style drafting games |
+| Social deduction | Hidden roles, private briefings, discussion phases, nomination, voting, resolution | Original secret-role and team-deduction games |
+| Party / clue | Prompt decks, clue submission, duplicate filtering, timed guesses and team scoring | Word-clue, drawing and guessing games |
+
+Board-game mechanics such as routes, grids, tracks, hex maps, dice and resource
+economies should also be shared as Tabletop Kit primitives. A game definition
+composes those primitives; it should not create its own networking or session
+stack.
+
+## Rules for adding a title
+
+- First ask: can an existing family engine support this as configuration?
+- If yes, add a configuration and a thin game definition. Do not fork the
+  family engine.
+- If no, identify the missing reusable mechanic and add it to the family or
+  shared kit with tests.
+- Keep all hidden information in authoritative state and expose it only via
+  `publicView` / `privateView` and audience-scoped events.
+- Keep game logic deterministic. Pass `GameRng` into every operation that
+  needs randomness.
+- Do not put Flutter widgets, network code, local storage, or wall-clock reads
+  in game packages.
+
+## Build sequence
+
+1. Stabilise the core contract, deterministic RNG and privacy/event model.
+2. Extract the existing sUNO rules into a reusable shedding-family engine.
+3. Build a second shedding title using configuration only to prove reuse.
+4. Build Codebreakers as the first party/clue family, using the same platform
+   session, phases, audience and scoring services.
+5. Build trick-taking once, then add Call Break, Hearts and Spades as variants.
+
+This sequence proves reuse early and avoids building a separate implementation
+for every title.
