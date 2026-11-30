@@ -16,6 +16,7 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
     required this.peer,
     required this.session,
     required ProtocolViewEncoder<PV, IV, A> encoder,
+    this.incomingMessages,
     this.playerId,
     ProtocolActionDecoder<A>? decodeAction,
     required this.nowEpochMs,
@@ -53,6 +54,7 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
   }
 
   final ProtocolPeer peer;
+  final Stream<Envelope>? incomingMessages;
   final AuthoritativeGameSession<S, A, PV, IV> session;
   final ProtocolSessionProjector<S, A, PV, IV> projector;
   final String? playerId;
@@ -80,7 +82,7 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
       session.table.seatForPlayer(playerId!) ??
           (throw ArgumentError('Player is not seated in this session.'));
     }
-    _subscription = peer.messages.listen(
+    _subscription = (incomingMessages ?? peer.messages).listen(
       _onEnvelope,
       onError: (Object error, StackTrace stackTrace) {
         if (!_errors.isClosed) _errors.add(error);
