@@ -9,6 +9,7 @@ enum CardKind {
   drawTwo,
   wild,
   wildDrawFour,
+  wildNumber,
 }
 
 class SheddingCard {
@@ -29,7 +30,9 @@ class SheddingCard {
   final int? number;
 
   bool get isWild =>
-      kind == CardKind.wild || kind == CardKind.wildDrawFour;
+      kind == CardKind.wild ||
+      kind == CardKind.wildDrawFour ||
+      kind == CardKind.wildNumber;
 
   bool get isDrawCard =>
       kind == CardKind.drawTwo || kind == CardKind.wildDrawFour;
@@ -43,6 +46,84 @@ class SheddingCard {
       default:
         return 0;
     }
+  }
+}
+
+/// A deck recipe lets a family variant change its cards without changing
+/// turn progression, privacy, action validation or scoring infrastructure.
+abstract interface class SheddingDeckDefinition {
+  List<SheddingCard> createDeck();
+}
+
+/// 108-card, four-colour action-card deck for sUNO-style games.
+final class UnoStyleDeck implements SheddingDeckDefinition {
+  const UnoStyleDeck();
+
+  @override
+  List<SheddingCard> createDeck() {
+    final cards = <SheddingCard>[];
+    var id = 0;
+    for (final color in CardColor.values) {
+      cards.add(SheddingCard(
+        id: 'c${id++}',
+        color: color,
+        kind: CardKind.number,
+        number: 0,
+      ));
+      for (var number = 1; number <= 9; number++) {
+        for (var copy = 0; copy < 2; copy++) {
+          cards.add(SheddingCard(
+            id: 'c${id++}',
+            color: color,
+            kind: CardKind.number,
+            number: number,
+          ));
+        }
+      }
+      for (final kind in [
+        CardKind.skip,
+        CardKind.reverse,
+        CardKind.drawTwo,
+      ]) {
+        for (var copy = 0; copy < 2; copy++) {
+          cards.add(SheddingCard(
+            id: 'c${id++}',
+            color: color,
+            kind: kind,
+          ));
+        }
+      }
+    }
+    for (var copy = 0; copy < 4; copy++) {
+      cards.add(SheddingCard(id: 'c${id++}', kind: CardKind.wild));
+      cards.add(SheddingCard(
+        id: 'c${id++}',
+        kind: CardKind.wildDrawFour,
+      ));
+    }
+    return cards;
+  }
+}
+
+/// Standard 52-card deck where eights are wild and let a player choose suit.
+final class ClassicEightsDeck implements SheddingDeckDefinition {
+  const ClassicEightsDeck();
+
+  @override
+  List<SheddingCard> createDeck() {
+    final cards = <SheddingCard>[];
+    var id = 0;
+    for (final color in CardColor.values) {
+      for (var rank = 1; rank <= 13; rank++) {
+        cards.add(SheddingCard(
+          id: 'e${id++}',
+          color: color,
+          kind: rank == 8 ? CardKind.wildNumber : CardKind.number,
+          number: rank,
+        ));
+      }
+    }
+    return cards;
   }
 }
 
@@ -154,9 +235,13 @@ final class SheddingGame
     implements
         GameDefinition<SheddingState, SheddingAction, SheddingPublicView,
             SheddingPrivateView> {
-  SheddingGame({this.rules = const SheddingRules()});
+  SheddingGame({
+    this.rules = const SheddingRules(),
+    this.deck = const UnoStyleDeck(),
+  });
 
   final SheddingRules rules;
+  final SheddingDeckDefinition deck;
 
   @override
   GameInfo get info => const GameInfo(
@@ -188,7 +273,7 @@ final class SheddingGame
     if (cardsPerPlayer < 1 || cardsPerPlayer * seats.length >= 108) {
       throw ArgumentError('cardsPerPlayer is outside the supported range.');
     }
-    final cards = _standardDeck();
+    final cards = deck.createDeck();
     _shuffle(cards, rng);
     final hands = <SeatId, List<SheddingCard>>{
       for (final seat in seats)
@@ -455,41 +540,4 @@ final class SheddingGame
     }
   }
 
-  List<SheddingCard> _standardDeck() {
-    final cards = <SheddingCard>[];
-    var id = 0;
-    for (final color in CardColor.values) {
-      cards.add(SheddingCard(
-          id: 'c${id++}', color: color, kind: CardKind.number, number: 0));
-      for (var number = 1; number <= 9; number++) {
-        for (var copy = 0; copy < 2; copy++) {
-          cards.add(SheddingCard(
-            id: 'c${id++}',
-            color: color,
-            kind: CardKind.number,
-            number: number,
-          ));
-        }
-      }
-      for (final kind in [
-        CardKind.skip,
-        CardKind.reverse,
-        CardKind.drawTwo,
-      ]) {
-        for (var copy = 0; copy < 2; copy++) {
-          cards.add(SheddingCard(
-            id: 'c${id++}',
-            color: color,
-            kind: kind,
-          ));
-        }
-      }
-    }
-    for (var copy = 0; copy < 4; copy++) {
-      cards.add(SheddingCard(id: 'c${id++}', kind: CardKind.wild));
-      cards.add(SheddingCard(
-          id: 'c${id++}', kind: CardKind.wildDrawFour));
-    }
-    return cards;
-  }
 }
