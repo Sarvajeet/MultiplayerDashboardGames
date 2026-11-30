@@ -32,8 +32,8 @@ class _FakeTransport implements TransportConnection {
     if (!_open) return;
     _open = false;
     closeCalled = true;
-    await _messages.close();
     if (!closed.isCompleted) closed.complete();
+    unawaited(_messages.close());
   }
 }
 
