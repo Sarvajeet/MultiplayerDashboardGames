@@ -359,13 +359,12 @@ final class TrickTakingGame
     }
 
     final hand = state.hands[seat]!;
-    if (!rules.mustFollowSuit || state.currentTrick.isEmpty) {
-      return List.unmodifiable(hand.map((card) => PlayTrickCard(card.id)));
+    var playable = hand;
+    if (rules.mustFollowSuit && state.currentTrick.isNotEmpty) {
+      final leadSuit = state.currentTrick.first.card.suit;
+      final following = hand.where((card) => card.suit == leadSuit).toList();
+      playable = following.isEmpty ? hand : following;
     }
-
-    final leadSuit = state.currentTrick.first.card.suit;
-    final following = hand.where((card) => card.suit == leadSuit).toList();
-    var playable = following.isEmpty ? hand : following;
     if (state.currentTrick.isEmpty && rules.forbidHeartsLeadUntilBroken && !state.heartsBroken) {
       final nonHearts = playable.where((card) => card.suit != CardSuit.hearts).toList();
       if (nonHearts.isNotEmpty) playable = nonHearts;
