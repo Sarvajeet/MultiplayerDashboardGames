@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:tt_engine/tt_engine.dart';
-import 'package:tt_transport/tt_transport.dart';
 
 import 'envelope.dart';
 import 'session_gateway.dart';
