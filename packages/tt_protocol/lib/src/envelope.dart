@@ -531,7 +531,7 @@ final class ProtocolPeer {
     Set<int> supportedProtocolMajors = const {1},
   }) : supportedProtocolMajors = Set.unmodifiable(supportedProtocolMajors) {
     _incoming = StreamController<Envelope>.broadcast(
-      onListen: _drainPendingMessages,
+      onListen: _schedulePendingDrain,
       sync: true,
     );
     if (this.supportedProtocolMajors.isEmpty ||
@@ -567,6 +567,12 @@ final class ProtocolPeer {
     } else {
       _pendingMessages.add(envelope);
     }
+  }
+
+  void _schedulePendingDrain() {
+    // Broadcast-controller onListen can run before hasListener becomes
+    // observable. Drain on the next microtask, after subscription is installed.
+    scheduleMicrotask(_drainPendingMessages);
   }
 
   void _drainPendingMessages() {
