@@ -4,3 +4,4 @@ library tt_protocol;
 export 'src/action_endpoint.dart';
 export 'src/envelope.dart';
 export 'src/session_projector.dart';
+export 'src/session_gateway.dart';
