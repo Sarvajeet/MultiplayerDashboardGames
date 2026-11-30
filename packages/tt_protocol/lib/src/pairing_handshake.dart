@@ -42,6 +42,7 @@ final class ProtocolPairingHandshake {
   final StreamController<Envelope> _authenticatedMessages =
       StreamController<Envelope>();
   StreamSubscription<Envelope>? _subscription;
+  Timer? _challengeTimer;
   int _outgoingSequence = 0;
   bool _busy = false;
   bool _authenticated = false;
@@ -70,6 +71,14 @@ final class ProtocolPairingHandshake {
     );
 
     final challenge = authority.issueChallenge(nowEpochMs: nowEpochMs());
+    _challengeTimer = Timer(
+      Duration(milliseconds: authority.challengeLifetimeMs),
+      () {
+        if (!_closed && !_authenticated && !_busy) {
+          unawaited(_reject(0, PairingFailure.challengeExpired));
+        }
+      },
+    );
     await _send(
       challenge,
       acknowledgement: 0,
@@ -108,6 +117,8 @@ final class ProtocolPairingHandshake {
         nowEpochMs: nowEpochMs(),
         stateVersion: stateVersion,
       );
+      _challengeTimer?.cancel();
+      _challengeTimer = null;
       // Keep the single peer subscription and route all subsequent messages
       // into a dedicated stream. Its controller buffers until the gateway
       // subscribes, without changing ProtocolPeer's stream contract.
@@ -128,6 +139,8 @@ final class ProtocolPairingHandshake {
 
   Future<void> _reject(int acknowledgement, PairingFailure failure) async {
     if (_closed) return;
+    _challengeTimer?.cancel();
+    _challengeTimer = null;
     try {
       await _send(
         Notice(
@@ -158,6 +171,8 @@ final class ProtocolPairingHandshake {
   Future<void> close({int? code, String? reason}) async {
     if (_closed) return;
     _closed = true;
+    _challengeTimer?.cancel();
+    _challengeTimer = null;
     await _subscription?.cancel();
     _subscription = null;
     if (!_authenticated) {
