@@ -17,10 +17,12 @@ The `shared-game-engine` branch contains a tested pure-Dart foundation.
 | `docs/GAME_FAMILIES.md` | Reuse strategy and game-family roadmap |
 | `packages/tt_engine` | Shared contracts, deterministic RNG, card/deck/hand/pile primitives, lobby sessions, host-authoritative versioned actions and event privacy routing |
 | `packages/tt_shedding` | Configurable shedding-family engine with UNO-style and classic-eights deck recipes |
+| `packages/tt_transport` | Binary WebSocket host/client transport with frame limits and optional TLS certificate validation |
 
-The Flutter board/controller app, socket transport, cloud relay, persistence and
-production lobby UI are not implemented yet. The session coordinator is the
-game-agnostic boundary those services will call.
+The WebSocket transport package is now in place for host/controller connections.
+The Flutter board/controller app, cloud relay, persistence and production lobby
+UI are still follow-on work. The session coordinator is the game-agnostic
+boundary those services will call.
 
 ## Shared-engine principle
 
