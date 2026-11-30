@@ -49,7 +49,13 @@ private data or legal actions, and a controller view containing that seat's
 private view and legal actions. It filters public, board-only and seat-private
 events before the game-specific event encoder sees them. The gateway sends an
 initial snapshot, applies controller actions, returns receipts and filtered
-events, refreshes the snapshot, and answers heartbeat and snapshot requests.
+events, refreshes the snapshot, and answers heartbeat and snapshot requests. The new `ProtocolSessionHub`
+owns the board/controller gateways for one table. When any controller's action
+is accepted, it fans the same authoritative state version out to all connected
+views. Each gateway independently filters the accepted events and builds its
+own snapshot, so the actor, other controllers and the board remain synchronised
+without sharing private hands. Timer- or host-driven events can use the same
+hub broadcast path.
 
 The pairing layer in `tt_protocol` now issues one-use tickets bound to a
 player/seat, sends a short-lived nonce challenge, validates an HMAC-SHA256 proof,
@@ -76,7 +82,9 @@ wire encoding, with unknown fields skipped for forward compatibility. Plain
 `ws://` is used by loopback tests. Production clients must validate the paired
 host certificate using the TLS certificate-validation hook. Certificate
 provisioning, QR issuance UI, token persistence, cloud relay, durable game
-snapshots and Flutter clients remain follow-on work.
+snapshots and Flutter clients remain follow-on work. The session hub and
+pairing server are host-side building blocks; a complete Flutter host/controller
+application and production deployment configuration are not in this branch yet.
 
 ## Initial families
 
