@@ -98,7 +98,7 @@ restart belongs with the future session/event-log persistence layer.
 | Family engine | Shared mechanics | Games unlocked |
 |---|---|---|
 | Shedding | Deck/deal, hand management, match predicates, draw/discard, penalties, stacking and finish detection | sUNO-style, Crazy Eights-style, Mau-Mau-style |
-| Trick-taking | Deal, optional private/public bidding, follow-suit, trump, trick winner, trick counts, contract scoring, Spades bags and Hearts penalties (implemented); title-specific rule configurations and match scoring (next) | Call Break, Hearts, Spades, 29, Court Piece |
+| Trick-taking | Shared deal, optional private/public bidding, follow-suit, trump, trick winner, captured Hearts cards, contract scoring, Spades bags and Hearts penalties; Call Break, Spades and Hearts starter presets (implemented) | Call Break, Hearts, Spades, 29, Court Piece |
 | Rummy / meld | Draw/discard, sets, runs, joker rules, meld validation, deadwood scoring | Indian Rummy, Gin Rummy, Canasta-style |
 | Climbing | Combination generation, beat-or-pass, round reset, finish order | President, Big Two-style |
 | Drafting | Shared market, private picks, simultaneous reveal, pass direction, round scoring | Sushi-style drafting games |
@@ -112,14 +112,19 @@ stack.
 
 ## First family implementation
 
-The new `packages/tt_trick_taking` package provides a shared deal and trick
+The `packages/tt_trick_taking` package provides one shared deal and trick
 engine with an optional sequential bidding phase, configurable private/public
-bid visibility, follow-suit legality, trump resolution, trick counts, public
-views and seat-private hands. The package also contains reusable `ContractBidScoring`, `SpadesBidScoring`
-and `HeartsPenaltyScoring` strategies, including bag penalties and shoot-the-
-moon handling. These are scoring components, not full title implementations:
-Call Break/Spades bid conventions, Hearts special cards and round progression,
-match-level scoring and title-specific rules still need configuration and tests.
+bid visibility, follow-suit legality, trump resolution, trick counts, captured
+Hearts and Queen of Spades tracking, public views and seat-private hands. It
+contains reusable `ContractBidScoring`, `SpadesBidScoring` and
+`HeartsPenaltyScoring` strategies, including fractional overtricks, bag
+penalties and shoot-the-moon handling. `TrickTakingTitlePreset.callBreak()`,
+`.spades()` and `.hearts()` compose this same engine with starter rules and
+scoring. They are not yet complete official/rulebook implementations: Spades
+partnership and nil bids, Hearts passing and broken-hearts restrictions, title-
+specific round progression, house rules and match-level scoring still need to
+be added and verified. The 52-card deal supports two to six players by leaving
+any remainder cards undealt.
 
 The initial `packages/tt_shedding` package now has one shared turn engine and
 two deck recipes: `UnoStyleDeck` (four colours, action cards and wilds) and
@@ -155,7 +160,8 @@ before declaring further titles production-ready.
 3. Build a second shedding title as a family configuration, not a fork, to prove reuse.
 4. Build Codebreakers as the first party/clue family, using the same platform
    session, phases, audience and scoring services.
-5. Build trick-taking once, then add Call Break, Hearts and Spades as variants.
+5. Complete Call Break, Spades and Hearts title-specific rules and match-level
+   progression on top of the shared trick-taking engine.
 6. Add certificate provisioning and QR/deep-link invite UI to the TLS-first pairing server.
 7. Persist rotated session tokens and reconnect state, then add relay routing
    and durable game snapshots.
