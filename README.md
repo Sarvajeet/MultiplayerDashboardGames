@@ -53,7 +53,15 @@ cd packages/tt_engine
 dart pub get
 dart test
 dart analyze
+
+cd ../tt_shedding
+dart pub get
+dart test
+dart analyze
 ```
+
+GitHub Actions also runs analysis and tests for both packages on branch pushes
+and pull requests.
 
 The host must provide a cryptographically secure seed to `SeededRng`. The RNG
 is deterministic for reproducible game logic and testing; it is not a
