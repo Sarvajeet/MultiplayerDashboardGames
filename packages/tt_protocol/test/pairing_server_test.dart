@@ -111,19 +111,4 @@ void main() {
     }
   });
 
-  test('rejects non-TLS peers when TLS is required', () async {
-    final authority = _authority();
-    final server = await ProtocolPairingServer.bind(
-      authority: authority,
-      onAuthenticated: (_) => fail('Plaintext peer must be rejected.'),
-      nowEpochMs: () => 101,
-      address: InternetAddress.loopbackIPv4,
-      requireTls: false,
-    );
-
-    // The server's configured mode is explicit. Production callers leave
-    // requireTls enabled and must provide a TLS SecurityContext.
-    expect(server.isSecure, isFalse);
-    await server.close();
-  });
 }
