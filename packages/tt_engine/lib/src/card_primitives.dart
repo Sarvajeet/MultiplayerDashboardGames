@@ -102,13 +102,21 @@ final class CardPile<T extends TabletopCard> {
     return CardPile<T>([...cards, card]);
   }
 
-  CardDraw<T> takeTop() {
+  PileTake<T> takeTop() {
     if (isEmpty) throw StateError('Cannot take from an empty pile.');
-    return CardDraw<T>(
+    return PileTake<T>(
       card: cards.last,
-      remaining: CardDeck<T>(cards.take(cards.length - 1)),
+      remaining: CardPile<T>(cards.take(cards.length - 1)),
     );
   }
+}
+
+/// The result of removing the top card from a pile.
+final class PileTake<T extends TabletopCard> {
+  const PileTake({required this.card, required this.remaining});
+
+  final T card;
+  final CardPile<T> remaining;
 }
 
 void _validateUniqueIds<T extends TabletopCard>(
