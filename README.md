@@ -43,11 +43,13 @@ their configuration, rule differences, scoring and presentation.
 
 ## First implemented slices
 
-- `tt_engine`: game contract, stages, event audiences, deterministic RNG,
-  immutable card/deck/hand/pile containers, lobby seats and an authoritative
-  versioned game-session coordinator.
+- `tt_engine`: game contract, deterministic RNG, immutable card/deck/hand/pile
+  containers, grid/hex/track boards, tokens, dice, lobby seats, versioned
+  authoritative sessions and privacy-aware event routing.
 - `tt_shedding`: one shedding engine with pluggable deck definitions. Colour
   Clash and Eight Switch are two configurations of that same engine.
+- `tt_transport`: binary WebSocket host/client connections with bounded
+  frames and a certificate-validation hook for pinned TLS connections.
 
 This is an engine foundation, not yet a playable networked Flutter app. See
 [ARCHITECTURE.md](ARCHITECTURE.md) and
@@ -55,7 +57,7 @@ This is an engine foundation, not yet a playable networked Flutter app. See
 
 ## Development
 
-Both packages are pure Dart and have no Flutter dependency.
+All three packages are Dart packages and have no Flutter dependency.
 
 ```powershell
 cd packages/tt_engine
@@ -67,10 +69,15 @@ cd ../tt_shedding
 dart pub get
 dart analyze
 dart test
+
+cd ../tt_transport
+dart pub get
+dart analyze
+dart test
 ```
 
-GitHub Actions runs dependency resolution, analysis and tests for both packages
-on pushes to `shared-game-engine` and on pull requests.
+GitHub Actions runs dependency resolution, analysis and tests for all three
+packages on pushes to `shared-game-engine` and on pull requests.
 
 The host must provide a cryptographically secure seed to `SeededRng`. The RNG
 is deterministic for reproducible game logic and testing; it is not a
@@ -82,8 +89,10 @@ cryptographic random-number generator.
 2. Prove family reuse with more shedding configurations without forking the engine.
 3. Add shared party/clue mechanics and build Codebreakers as the first party title.
 4. Implement trick-taking once, then add Call Break, Hearts and Spades as variants.
-5. Add a transport package for local Wi-Fi sessions and remote WebSocket relay.
-6. Build the shared Flutter TV/tablet board and private phone controller.
+5. Add the versioned Protocol Buffers envelope and connect it to the shared
+   session coordinator and WebSocket transport.
+6. Add LAN pairing, session resume and the game-agnostic cloud relay.
+7. Build the shared Flutter TV/tablet board and private phone controller.
 
 ## Naming and IP
 
