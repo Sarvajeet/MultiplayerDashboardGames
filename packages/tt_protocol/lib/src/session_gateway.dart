@@ -6,6 +6,12 @@ import 'action_endpoint.dart';
 import 'envelope.dart';
 import 'session_projector.dart';
 
+typedef ProtocolActionAppliedHandler<S, A, PV, IV> = Future<void> Function(
+  ProtocolSessionGateway<S, A, PV, IV> sender,
+  ProtocolActionOutcome outcome,
+  int requestSequence,
+);
+
 /// Routes protocol messages for one connected board or controller.
 ///
 /// A controller connection must be constructed with a player identity that
@@ -22,6 +28,7 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
     required this.nowEpochMs,
     int Function()? nowMicros,
     this.protocolMajor = 1,
+    this.onActionApplied,
   })  : projector = ProtocolSessionProjector(
           session: session,
           encoder: encoder,
@@ -61,6 +68,7 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
   final int Function() nowEpochMs;
   final int Function() nowMicros;
   final int protocolMajor;
+  final ProtocolActionAppliedHandler<S, A, PV, IV>? onActionApplied;
   final AuthoritativeActionEndpoint<S, A, PV, IV>? _actionEndpoint;
 
   final StreamController<Object> _errors = StreamController<Object>();
@@ -164,6 +172,11 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
       outcome.result,
       acknowledgement: envelope.sequence,
     );
+
+    if (outcome.result.accepted && onActionApplied != null) {
+      await onActionApplied!(this, outcome, envelope.sequence);
+      return;
+    }
 
     if (outcome.result.accepted && outcome.events.isNotEmpty) {
       await publishEvents(
