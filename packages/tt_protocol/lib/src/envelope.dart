@@ -548,9 +548,11 @@ final class ProtocolPeer {
   final Set<int> supportedProtocolMajors;
   late final StreamController<Envelope> _incoming;
   late final StreamSubscription<Uint8List> _subscription;
+  final Completer<void> _done = Completer<void>();
   bool _closed = false;
 
   Stream<Envelope> get messages => _incoming.stream;
+  Future<void> get done => _done.future;
   bool get isOpen => !_closed && transport.isOpen;
 
   Future<void> send(Envelope envelope) =>
