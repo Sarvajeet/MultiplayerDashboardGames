@@ -120,18 +120,18 @@ ProtocolSessionProjector<int, _Action, Map<String, int>, String>
     session: game,
     encoder: ProtocolViewEncoder(
       publicView: (value) => Uint8List.fromList(
-        utf8.encode('score=\${value['score']}'),
+        utf8.encode('score=' + value['score'].toString()),
       ),
       privateView: (value) => Uint8List.fromList(utf8.encode(value)),
       legalAction: (value) => Uint8List.fromList(utf8.encode(value.name)),
       stage: (value) {
         if (value is SequentialStage) {
-          return Uint8List.fromList(utf8.encode('sequential:\${value.seat}'));
+          return Uint8List.fromList(utf8.encode('sequential:' + value.seat));
         }
         return Uint8List.fromList(utf8.encode('other-stage'));
       },
       event: (value) => Uint8List.fromList(
-        utf8.encode('\${value.type}:\${value.payload}'),
+        utf8.encode(value.type + ':' + value.payload.toString()),
       ),
     ),
   );
