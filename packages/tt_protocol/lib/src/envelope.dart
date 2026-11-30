@@ -17,9 +17,22 @@ final class Hello extends ProtocolBody {
     required this.minProtocolMajor,
     required this.maxProtocolMajor,
     List<int> pairingProof = const [],
-  }) : pairingProof = Uint8List.fromList(pairingProof) {
+    this.pairingTicketId = '',
+    List<int> challengeId = const [],
+    List<int> sessionToken = const [],
+  })  : pairingProof = Uint8List.fromList(pairingProof),
+        challengeId = Uint8List.fromList(challengeId),
+        sessionToken = Uint8List.fromList(sessionToken) {
     if (minProtocolMajor < 1 || maxProtocolMajor < minProtocolMajor) {
       throw ArgumentError('Invalid supported protocol-major range.');
+    }
+    if (this.sessionToken.isNotEmpty &&
+        (pairingTicketId.isNotEmpty ||
+            this.challengeId.isNotEmpty ||
+            this.pairingProof.isNotEmpty)) {
+      throw ArgumentError(
+        'A resume token cannot be combined with a new-pairing proof.',
+      );
     }
   }
 
@@ -27,6 +40,33 @@ final class Hello extends ProtocolBody {
   final int minProtocolMajor;
   final int maxProtocolMajor;
   final Uint8List pairingProof;
+  final String pairingTicketId;
+  final Uint8List challengeId;
+  final Uint8List sessionToken;
+}
+
+
+/// A short-lived host nonce used to bind pairing proofs to one connection.
+final class Challenge extends ProtocolBody {
+  Challenge({
+    required List<int> challengeId,
+    required List<int> nonce,
+    required this.sessionId,
+    required this.protocolMajor,
+  })  : challengeId = Uint8List.fromList(challengeId),
+        nonce = Uint8List.fromList(nonce) {
+    if (this.challengeId.isEmpty || this.nonce.length < 16) {
+      throw ArgumentError('Challenge id and nonce must be present.');
+    }
+    if (sessionId.isEmpty || protocolMajor < 1) {
+      throw ArgumentError('Challenge requires a session and protocol major.');
+    }
+  }
+
+  final Uint8List challengeId;
+  final Uint8List nonce;
+  final String sessionId;
+  final int protocolMajor;
 }
 
 final class Welcome extends ProtocolBody {
@@ -218,6 +258,8 @@ abstract final class EnvelopeCodec {
       writer.message(10, _encodeHello(body));
     } else if (body is Welcome) {
       writer.message(11, _encodeWelcome(body));
+    } else if (body is Challenge) {
+      writer.message(12, _encodeChallenge(body));
     } else if (body is ActionRequest) {
       writer.message(15, _encodeActionRequest(body));
     } else if (body is ActionResult) {
@@ -247,7 +289,7 @@ abstract final class EnvelopeCodec {
     final protocolMajor = _singleUint(fields, 1, required: true);
     final sequence = _singleUint(fields, 2);
     final acknowledgement = _singleUint(fields, 3);
-    const bodyNumbers = [10, 11, 15, 16, 17, 18, 19, 20, 22, 23, 24];
+    const bodyNumbers = [10, 11, 12, 15, 16, 17, 18, 19, 20, 22, 23, 24];
     final presentBodies = bodyNumbers
         .where((number) => fields.any((field) => field.number == number))
         .toList();
@@ -262,6 +304,7 @@ abstract final class EnvelopeCodec {
     final body = switch (presentBodies.single) {
       10 => _decodeHello(bodyField),
       11 => _decodeWelcome(bodyField),
+      12 => _decodeChallenge(bodyField),
       15 => _decodeActionRequest(bodyField),
       16 => _decodeActionResult(bodyField),
       17 => _decodeSnapshot(bodyField),
@@ -281,12 +324,19 @@ abstract final class EnvelopeCodec {
     );
   }
 
-  static Uint8List _encodeHello(Hello body) => (_ProtoWriter()
-        ..string(1, body.clientVersion)
-        ..uint(2, body.minProtocolMajor)
-        ..uint(3, body.maxProtocolMajor)
-        ..bytes(4, body.pairingProof))
-      .takeBytes();
+  static Uint8List _encodeHello(Hello body) {
+    final writer = _ProtoWriter()
+      ..string(1, body.clientVersion)
+      ..uint(2, body.minProtocolMajor)
+      ..uint(3, body.maxProtocolMajor)
+      ..bytes(4, body.pairingProof);
+    if (body.pairingTicketId.isNotEmpty) {
+      writer.string(5, body.pairingTicketId);
+    }
+    writer.bytes(6, body.challengeId);
+    writer.bytes(7, body.sessionToken);
+    return writer.takeBytes();
+  }
 
   static Hello _decodeHello(Uint8List bytes) {
     final fields = _readFields(bytes);
@@ -295,6 +345,26 @@ abstract final class EnvelopeCodec {
       minProtocolMajor: _singleUint(fields, 2),
       maxProtocolMajor: _singleUint(fields, 3),
       pairingProof: _singleBytes(fields, 4) ?? [],
+      pairingTicketId: _singleString(fields, 5),
+      challengeId: _singleBytes(fields, 6) ?? [],
+      sessionToken: _singleBytes(fields, 7) ?? [],
+    );
+  }
+
+  static Uint8List _encodeChallenge(Challenge body) => (_ProtoWriter()
+        ..bytes(1, body.challengeId)
+        ..bytes(2, body.nonce)
+        ..string(3, body.sessionId)
+        ..uint(4, body.protocolMajor))
+      .takeBytes();
+
+  static Challenge _decodeChallenge(Uint8List bytes) {
+    final fields = _readFields(bytes);
+    return Challenge(
+      challengeId: _singleBytes(fields, 1) ?? [],
+      nonce: _singleBytes(fields, 2) ?? [],
+      sessionId: _singleString(fields, 3),
+      protocolMajor: _singleUint(fields, 4),
     );
   }
 
