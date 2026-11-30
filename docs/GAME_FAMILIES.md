@@ -33,6 +33,21 @@ economies should also be shared as Tabletop Kit primitives. A game definition
 composes those primitives; it should not create its own networking or session
 stack.
 
+## First family implementation
+
+The initial `packages/tt_shedding` package now has one shared turn engine and
+two deck recipes: `UnoStyleDeck` (four colours, action cards and wilds) and
+`ClassicEightsDeck` (52 cards with eights as wild suit changes). Both use the
+same setup, shuffle, hand privacy, legal-action validation, draw/discard,
+turn progression and winner detection code. The deck recipe is replaceable;
+the rules object carries house-rule switches such as stacking and the wild
+draw-four restriction.
+
+This is the first vertical slice, not a claim that every regional shedding
+variant is already complete. More specialised scoring, challenge rules and
+additional deck/matching policies should be added as reusable strategies
+before declaring further titles production-ready.
+
 ## Rules for adding a title
 
 - First ask: can an existing family engine support this as configuration?
