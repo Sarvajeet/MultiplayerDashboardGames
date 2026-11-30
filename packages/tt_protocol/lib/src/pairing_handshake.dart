@@ -187,6 +187,8 @@ final class ProtocolPairingHandshake {
   void _finish() {
     if (_closed) return;
     _closed = true;
+    _challengeTimer?.cancel();
+    _challengeTimer = null;
     if (!_authenticatedMessages.isClosed) {
       unawaited(_authenticatedMessages.close());
     }
