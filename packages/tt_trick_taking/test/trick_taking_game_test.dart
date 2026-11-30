@@ -24,6 +24,21 @@ void main() {
           hasLength(52));
     });
 
+
+    test('supports odd player counts by leaving remainder cards undealt', () {
+      final game = TrickTakingGame();
+      final state = game.setup(
+        GameConfig(),
+        const ['a', 'b', 'c'],
+        SeededRng(17),
+      );
+      expect(state.hands.values.map((hand) => hand.length), [17, 17, 17]);
+      expect(
+        state.hands.values.expand((hand) => hand).map((card) => card.id).toSet(),
+        hasLength(51),
+      );
+    });
+
     test('requires follow suit when possible', () {
       final game = TrickTakingGame();
       final state = TrickTakingState(
