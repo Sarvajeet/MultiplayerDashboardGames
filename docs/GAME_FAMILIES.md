@@ -51,15 +51,25 @@ events before the game-specific event encoder sees them. The gateway sends an
 initial snapshot, applies controller actions, returns receipts and filtered
 events, refreshes the snapshot, and answers heartbeat and snapshot requests.
 
-A server or trusted host process must authenticate the supplied player identity
-before constructing the action endpoint; the coordinator is not a network
-security boundary by itself. The protocol schema and Dart codec are kept
-alongside one another and share protobuf wire encoding, with unknown fields
-skipped for forward compatibility. Plain `ws://` is used by loopback tests.
-Production LAN sessions must supply a TLS server context and validate the
-paired host certificate on the client. The current gateway is a transport-level
-session coordinator, not a pairing system: LAN pairing, token rotation, cloud
-relay, durable snapshots and the Flutter clients are still follow-on work.
+The pairing layer in `tt_protocol` now issues one-use tickets bound to a
+player/seat, sends a short-lived nonce challenge, validates an HMAC-SHA256 proof,
+and issues a random session token. Reconnect consumes and rotates that token;
+replay, expiry, invalid proof and protocol-version mismatch are rejected. The
+`ProtocolPairingHandshake` performs the Challenge/Hello/Welcome exchange and
+hands the authenticated player identity to the caller so the gateway can be
+created without trusting a client-supplied identity. `ProtocolPeer` buffers
+messages during that listener handoff to avoid losing an immediate first action.
+
+The pairing authority is an in-memory registry and is not persisted across a
+host restart yet. A server or trusted host process must use this authority (or an
+equivalent durable implementation) before constructing the action endpoint; the
+coordinator is not a network security boundary by itself. The protocol schema
+and Dart codec share protobuf wire encoding, with unknown fields skipped for
+forward compatibility. Plain `ws://` is used by loopback tests. Production LAN
+sessions must supply a TLS server context and validate the paired host
+certificate on the client. QR issuance UI, TLS listener integration, token
+persistence, cloud relay, durable game snapshots and Flutter clients remain
+follow-on work.
 
 ## Initial families
 
@@ -115,7 +125,9 @@ before declaring further titles production-ready.
 4. Build Codebreakers as the first party/clue family, using the same platform
    session, phases, audience and scoring services.
 5. Build trick-taking once, then add Call Break, Hearts and Spades as variants.
-6. Add LAN pairing, resume tokens, relay routing and durable game snapshots.
+6. Wire the pairing handshake to a TLS LAN listener and a QR/deep-link invite UI.
+7. Persist rotated session tokens and reconnect state, then add relay routing
+   and durable game snapshots.
 
 This sequence proves reuse early and avoids building a separate implementation
 for every title.
