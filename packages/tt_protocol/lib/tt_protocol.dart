@@ -6,3 +6,4 @@ export 'src/envelope.dart';
 export 'src/session_projector.dart';
 export 'src/session_gateway.dart';
 export 'src/pairing_authority.dart';
+export 'src/pairing_handshake.dart';
