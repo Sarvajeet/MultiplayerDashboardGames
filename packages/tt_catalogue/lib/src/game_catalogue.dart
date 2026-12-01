@@ -138,8 +138,9 @@ final class GameCatalogEntry {
   /// Applies defaults, rejects unknown settings, and validates player count.
   GameLaunch createLaunch({
     required int playerCount,
-    GameConfig config = GameConfig(),
+    GameConfig? config,
   }) {
+    config ??= GameConfig();
     if (playerCount < info.minPlayers || playerCount > info.maxPlayers) {
       throw ArgumentError(
         '${info.name} supports ${info.minPlayers} to ${info.maxPlayers} players.',
@@ -202,11 +203,11 @@ final class GameCatalogue {
   GameLaunch createLaunch({
     required String gameId,
     required int playerCount,
-    GameConfig config = const GameConfig(),
+    GameConfig? config,
   }) {
     final entry = _entries[gameId];
     if (entry == null) throw ArgumentError.value(gameId, 'gameId', 'Unknown game.');
-    return entry.createLaunch(playerCount: playerCount, config: config);
+    return entry.createLaunch(playerCount: playerCount, config: config ?? GameConfig());
   }
 
   void _register(GameCatalogEntry entry) {
