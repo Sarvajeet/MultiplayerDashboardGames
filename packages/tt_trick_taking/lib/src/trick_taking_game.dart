@@ -379,9 +379,7 @@ final class TrickTakingGame
         state.currentTrick.isEmpty) {
       final openingCard = hand.where((card) =>
           card.suit == CardSuit.clubs && card.rank == CardRank.two).toList();
-      if (openingCard.isNotEmpty) {
-        return List.unmodifiable(openingCard.map((card) => PlayTrickCard(card.id)));
-      }
+      return List.unmodifiable(openingCard.map((card) => PlayTrickCard(card.id)));
     }
     var playable = hand;
     if (rules.mustFollowSuit && state.currentTrick.isNotEmpty) {
