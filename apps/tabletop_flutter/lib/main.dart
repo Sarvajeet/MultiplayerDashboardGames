@@ -455,7 +455,7 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
               const SizedBox(height: 12),
               Text(_error!, style: const TextStyle(color: Color(0xFFB3261E))),
             ],
-            if (_snapshot case final snapshot?) ...[
+            if (_snapshot != null) ...[
               const SizedBox(height: 20),
               Container(
                 padding: const EdgeInsets.all(18),
@@ -463,10 +463,10 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('PRIVATE SEAT SNAPSHOT', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1, fontSize: 11)),
                   const SizedBox(height: 10),
-                  Text('State version: ${snapshot.stateVersion}'),
-                  Text('Public view: ${snapshot.publicView.length} bytes'),
-                  Text('Private view: ${snapshot.privateView.length} bytes'),
-                  Text('Legal actions: ${snapshot.legalActions.length}'),
+                  Text('State version: ${_snapshot!.stateVersion}'),
+                  Text('Public view: ${_snapshot!.publicView.length} bytes'),
+                  Text('Private view: ${_snapshot!.privateView.length} bytes'),
+                  Text('Legal actions: ${_snapshot!.legalActions.length}'),
                   const SizedBox(height: 8),
                   const Text('The secure channel is live. Rendering cards and action controls requires the selected game family’s view codec.', style: TextStyle(fontSize: 12, height: 1.4)),
                 ]),
