@@ -5,3 +5,4 @@ export 'src/trick_taking_game.dart';
 export 'src/scoring.dart';
 export 'src/title_presets.dart';
 export 'src/match_scoring.dart';
+export 'src/spades_partnership_scoring.dart';
