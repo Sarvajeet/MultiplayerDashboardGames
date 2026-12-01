@@ -167,6 +167,27 @@ final class PairingAuthority {
     return Hmac(sha256, invite.secret).convert(transcript).bytes;
   }
 
+  /// Creates a nonce-bound proof from the two fields encoded in [PairingInvite.qrPayload].
+  ///
+  /// This client-side entry point lets mobile clients consume a QR payload
+  /// without constructing a host-side invite object.
+  static List<int> createProofFromQrPayload({
+    required String ticketId,
+    required List<int> secret,
+    required Challenge challenge,
+    required int protocolMajor,
+  }) {
+    if (ticketId.isEmpty || secret.isEmpty) {
+      throw ArgumentError('Pairing ticket id and secret are required.');
+    }
+    final transcript = _proofTranscript(
+      challenge: challenge,
+      ticketId: ticketId,
+      protocolMajor: protocolMajor,
+    );
+    return Hmac(sha256, secret).convert(transcript).bytes;
+  }
+
   /// Validates a new pairing or resumes an existing session.
   ///
   /// New pairing uses a ticket id, challenge id and HMAC proof. A reconnect
