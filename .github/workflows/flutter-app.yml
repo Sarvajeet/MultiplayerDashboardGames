@@ -1,0 +1,38 @@
+name: Flutter app
+
+on:
+  push:
+    branches: [shared-game-engine]
+    paths:
+      - 'apps/tabletop_flutter/**'
+      - 'packages/tt_catalogue/**'
+      - 'packages/tt_engine/**'
+      - 'packages/tt_shedding/**'
+      - 'packages/tt_trick_taking/**'
+      - '.github/workflows/flutter-app.yml'
+  pull_request:
+    paths:
+      - 'apps/tabletop_flutter/**'
+      - 'packages/tt_catalogue/**'
+      - 'packages/tt_engine/**'
+      - 'packages/tt_shedding/**'
+      - 'packages/tt_trick_taking/**'
+      - '.github/workflows/flutter-app.yml'
+
+jobs:
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Resolve packages
+        working-directory: apps/tabletop_flutter
+        run: flutter pub get
+      - name: Analyze
+        working-directory: apps/tabletop_flutter
+        run: flutter analyze
+      - name: Test
+        working-directory: apps/tabletop_flutter
+        run: flutter test
