@@ -1,11 +1,12 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tabletop_flutter/main.dart';
 
 void main() {
   testWidgets('lobby renders the shared-table introduction and game shelf',
       (tester) async {
-    await tester.view.setPhysicalSize(const Size(1200, 1800));
-    await tester.view.setDevicePixelRatio(1);
+    tester.view.physicalSize = const Size(1200, 1800);
+    tester.view.devicePixelRatio = 1;
     await tester.pumpWidget(const TabletopApp());
 
     expect(find.text('tabletop'), findsOneWidget);
