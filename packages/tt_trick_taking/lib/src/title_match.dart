@@ -15,7 +15,7 @@ enum TrickTakingTitleKind { callBreak, spades, hearts }
 /// For Hearts, pass direction is selected automatically from the one-based
 /// round number. For Call Break and Spades, the same title preset is reused
 /// each round. The caller remains responsible for hosting the returned game
-/// in the authoritative session and persisting [state] between sessions.
+/// in the authoritative session and persisting [TrickMatchState] between sessions.
 final class TrickTakingTitleMatch {
   TrickTakingTitleMatch._({
     required this.kind,
@@ -121,7 +121,9 @@ final class TrickTakingTitleMatch {
         roundState.seats.toSet().difference(seats.toSet()).isNotEmpty) {
       throw ArgumentError('Round seats do not match the configured match.');
     }
-    presetForRound(matchState);
+    if (matchState.isComplete) {
+      throw StateError('The match is already complete.');
+    }
     return match.recordRound(
       matchState,
       TrickRoundResult.fromState(roundState, existingBags: matchState.bags),
