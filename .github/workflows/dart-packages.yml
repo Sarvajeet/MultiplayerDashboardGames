@@ -24,6 +24,7 @@ jobs:
           - packages/tt_transport
           - packages/tt_protocol
           - packages/tt_trick_taking
+          - packages/tt_catalogue
     defaults:
       run:
         working-directory: ${{ matrix.package }}
