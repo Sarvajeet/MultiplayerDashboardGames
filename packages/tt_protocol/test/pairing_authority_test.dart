@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:test/test.dart';
 import 'package:tt_protocol/tt_protocol.dart';
 
@@ -5,6 +7,8 @@ PairingRandomBytes _deterministicRandom() {
   var next = 1;
   return (length) => List<int>.generate(length, (_) => next++ & 0xff);
 }
+
+List<int> _decodeSecret(String value) => base64Url.decode(base64Url.normalize(value));
 
 PairingAuthority _authority({
   int challengeLifetimeMs = 30000,
@@ -35,6 +39,33 @@ Hello _pairingHello(PairingInvite invite, Challenge challenge) => Hello(
 
 void main() {
   group('PairingAuthority', () {
+    test('creates the same pairing proof from QR payload credentials', () {
+      final authority = _authority();
+      final invite = authority.createInvite(
+        playerId: 'player-a',
+        seatId: 'seat-a',
+        nowEpochMs: 100,
+      );
+      final challenge = authority.issueChallenge(nowEpochMs: 101);
+      final qr = invite.qrPayload;
+      final fromQr = PairingAuthority.createProofFromQrPayload(
+        ticketId: qr['ticketId']!,
+        secret: Uri.parse('https://local.invalid/?s=${qr['secret']}').queryParameters['s'] == null
+            ? const <int>[]
+            : _decodeSecret(qr['secret']!),
+        challenge: challenge,
+        protocolMajor: 1,
+      );
+      expect(
+        fromQr,
+        PairingAuthority.createProof(
+          invite: invite,
+          challenge: challenge,
+          protocolMajor: 1,
+        ),
+      );
+    });
+
     test('authenticates a one-time ticket with a nonce-bound HMAC proof', () {
       final authority = _authority();
       final invite = authority.createInvite(
