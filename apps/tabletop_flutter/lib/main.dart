@@ -147,11 +147,6 @@ class _LobbyScreenState extends State<LobbyScreen> {
         decoration: BoxDecoration(
           color: const Color(0xFF172E28),
           borderRadius: BorderRadius.circular(28),
-          image: const DecorationImage(
-            image: AssetImage(''),
-            fit: BoxFit.cover,
-            opacity: 0,
-          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
