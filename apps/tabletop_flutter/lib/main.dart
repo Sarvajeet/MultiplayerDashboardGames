@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:tt_protocol/tt_protocol.dart';
 import 'tabletop_controller_client.dart';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:tt_catalogue/tt_catalogue.dart';
 
@@ -144,19 +145,19 @@ class _LobbyScreenState extends State<LobbyScreen> {
           color: const Color(0xFF172E28),
           borderRadius: BorderRadius.circular(28),
         ),
-        child: Column(
+        child: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('PICK A GAME.\nBRING EVERYONE IN.',
+            Text('PICK A GAME.\nBRING EVERYONE IN.',
                 style: TextStyle(color: Colors.white, fontSize: 30, height: 1.05, fontWeight: FontWeight.w900, letterSpacing: -1)),
-            const SizedBox(height: 12),
-            const Text('The big screen is the table. Your phone is your hand.',
+            SizedBox(height: 12),
+            Text('The big screen is the table. Your phone is your hand.',
                 style: TextStyle(color: Color(0xFFD4E2D9), fontSize: 15)),
-            const SizedBox(height: 22),
+            SizedBox(height: 22),
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: const [
+              children: [
                 _HeroTag(icon: Icons.tv_rounded, label: 'Public board'),
                 _HeroTag(icon: Icons.phone_iphone_rounded, label: 'Private hands'),
                 _HeroTag(icon: Icons.people_alt_outlined, label: 'Play together'),
