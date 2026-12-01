@@ -50,9 +50,7 @@ void main() {
       final qr = invite.qrPayload;
       final fromQr = PairingAuthority.createProofFromQrPayload(
         ticketId: qr['ticketId']!,
-        secret: Uri.parse('https://local.invalid/?s=${qr['secret']}').queryParameters['s'] == null
-            ? const <int>[]
-            : _decodeSecret(qr['secret']!),
+        secret: _decodeSecret(qr['secret']!),
         challenge: challenge,
         protocolMajor: 1,
       );
