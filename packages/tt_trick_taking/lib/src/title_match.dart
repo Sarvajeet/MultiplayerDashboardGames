@@ -121,9 +121,7 @@ final class TrickTakingTitleMatch {
         roundState.seats.toSet().difference(seats.toSet()).isNotEmpty) {
       throw ArgumentError('Round seats do not match the configured match.');
     }
-    final preset = kind == TrickTakingTitleKind.hearts
-        ? TrickTakingTitlePreset.hearts(roundNumber: matchState.roundsPlayed + 1)
-        : presetForRound(matchState);
+    presetForRound(matchState);
     return match.recordRound(
       matchState,
       TrickRoundResult.fromState(roundState, existingBags: matchState.bags),
