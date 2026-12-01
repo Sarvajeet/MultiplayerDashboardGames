@@ -138,8 +138,22 @@ final class TrickTakingTitlePreset {
     );
   }
 
-  /// Four-player Hearts starter configuration with passing and classic lead restrictions.
-  factory TrickTakingTitlePreset.hearts() {
+  /// Hearts pass direction rotates left, right, across, then hold.
+  /// [roundNumber] is one-based and repeats this four-round cycle.
+  static HeartsPassDirection heartsPassDirectionForRound(int roundNumber) {
+    if (roundNumber < 1) {
+      throw ArgumentError.value(roundNumber, 'roundNumber', 'Must be at least 1.');
+    }
+    return switch ((roundNumber - 1) % 4) {
+      0 => HeartsPassDirection.left,
+      1 => HeartsPassDirection.right,
+      2 => HeartsPassDirection.across,
+      _ => HeartsPassDirection.hold,
+    };
+  }
+
+  /// Four-player Hearts configuration with rotating passing and classic lead restrictions.
+  factory TrickTakingTitlePreset.hearts({int roundNumber = 1}) {
     const info = GameInfo(
       id: 'hearts',
       name: 'Hearts',
@@ -156,9 +170,10 @@ final class TrickTakingTitlePreset {
           mustFollowSuit: true,
           requireBids: false,
           passCards: 3,
-          passDirection: HeartsPassDirection.left,
+          passDirection: heartsPassDirectionForRound(roundNumber),
           forbidHeartsLeadUntilBroken: true,
           forbidPointCardsOnFirstTrick: true,
+          requireTwoOfClubsLead: true,
         ),
       ),
       scoring: const HeartsPenaltyScoring(),
