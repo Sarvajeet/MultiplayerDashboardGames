@@ -346,7 +346,15 @@ void main() {
     });
 
     test('Hearts prevents leading hearts until broken and point cards on first trick', () {
-      final game = TrickTakingTitlePreset.hearts().game;
+      final preset = TrickTakingTitlePreset.hearts();
+      final game = TrickTakingGame(
+        gameInfo: preset.info,
+        rules: const TrickTakingRules(
+          mustFollowSuit: true,
+          forbidHeartsLeadUntilBroken: true,
+          forbidPointCardsOnFirstTrick: true,
+        ),
+      );
       final state = TrickTakingState(
         seats: const ['a', 'b', 'c', 'd'],
         hands: {
