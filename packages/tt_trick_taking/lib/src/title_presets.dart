@@ -71,7 +71,7 @@ final class TrickTakingTitlePreset {
   }
 
   /// Four-player individual-contract Spades starter configuration.
-  /// Partnership scoring and nil-bid rules remain future extensions.
+  /// Use [spadesPartnership] for team contracts and nil scoring.
   factory TrickTakingTitlePreset.spades() {
     const info = GameInfo(
       id: 'spades',
