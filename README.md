@@ -19,7 +19,8 @@ The `shared-game-engine` branch contains a tested pure-Dart foundation.
 | `packages/tt_shedding` | Configurable shedding-family engine with UNO-style and classic-eights deck recipes |
 | `packages/tt_transport` | Binary WebSocket host/client transport with frame limits and optional TLS certificate validation |
 | `packages/tt_protocol` | Versioned Protocol Buffers, integrated TLS-first table host, board/controller session hub, privacy-filtered fanout and challenge-based pairing/resume |
-| `packages/tt_trick_taking` | Shared trick-taking engine, completed-round scoring and starter Call Break, Spades and Hearts presets |
+| `packages/tt_trick_taking` | Shared trick-taking engine, multi-round title coordinator, scoring and starter Call Break, Spades and Hearts presets |
+| `packages/tt_catalogue` | Unified game discovery, lobby filters, validated options and typed launch factories across game families |
 
 The WebSocket transport and versioned protocol packages are now in place.
 The integrated `ProtocolTableHost` assembles the TLS-first WebSocket pairing
@@ -62,7 +63,12 @@ their configuration, rule differences, scoring and presentation.
   Hearts cards, plus contract-bid, individual/team Spades bag and nil scoring,
   and Hearts penalty scoring. Hearts includes the two-of-clubs opening lead
   and a round-based left/right/across/hold passing cycle. Call Break,
-  individual/partnership Spades and Hearts presets compose the same engine.\n  `TrickTakingTitleMatch` advances Call Break, Spades and Hearts rounds,\n  automatically rotates Hearts passing, and carries match totals and bags.
+  individual/partnership Spades and Hearts presets compose the same engine.
+  `TrickTakingTitleMatch` advances Call Break, Spades and Hearts rounds,
+  automatically rotates Hearts passing, and carries match totals and bags.
+- `tt_catalogue`: a single lobby-facing directory for all built-in titles. It
+  filters by player count, family and tags, validates title options, and
+  returns typed launch objects backed by the existing family engines.
 - `tt_transport`: binary WebSocket host/client connections with bounded
   frames and a certificate-validation hook for pinned TLS connections.
 - `tt_protocol`: versioned Protocol Buffers schema and Dart wire codec, typed
@@ -77,7 +83,7 @@ This is an engine foundation, not yet a playable networked Flutter app. See
 
 ## Development
 
-All five packages are Dart packages and have no Flutter dependency.
+All six packages are Dart packages and have no Flutter dependency.
 
 ```powershell
 cd packages/tt_engine
@@ -104,9 +110,14 @@ cd ../tt_trick_taking
 dart pub get
 dart analyze
 dart test
+
+cd ../tt_catalogue
+dart pub get
+dart analyze
+dart test
 ```
 
-GitHub Actions runs dependency resolution, analysis and tests for all five
+GitHub Actions runs dependency resolution, analysis and tests for all six
 packages on pushes to `shared-game-engine` and on pull requests.
 
 The host must provide a cryptographically secure seed to `SeededRng`. The RNG
@@ -118,11 +129,11 @@ cryptographic random-number generator.
 1. Stabilise shared contracts, reusable primitives, session lifecycle and privacy.
 2. Prove family reuse with more shedding configurations without forking the engine.
 3. Add shared party/clue mechanics and build Codebreakers as the first party title.
-4. Complete remaining title-specific trick-taking rules: Call Break round
-   progression, Hearts opening-lead and rotating-pass rules, and match flows.
-5. Add QR/deep-link invite UI, certificate provisioning and durable session-token storage.
-6. Add the game-agnostic cloud relay and reconnect snapshots.
-7. Build the shared Flutter TV/tablet board and private phone controller.
+4. Complete remaining title-specific trick-taking rules and regional variants.
+5. Build the Flutter lobby, shared TV/tablet board and private phone controller
+   on top of the catalogue and protocol packages.
+6. Add QR/deep-link invite UI, certificate provisioning and durable session-token storage.
+7. Add the game-agnostic cloud relay and reconnect snapshots.
 
 ## Naming and IP
 
