@@ -6,6 +6,8 @@ on:
     paths:
       - 'apps/tabletop_flutter/**'
       - 'packages/tt_catalogue/**'
+      - 'packages/tt_protocol/**'
+      - 'packages/tt_transport/**'
       - 'packages/tt_engine/**'
       - 'packages/tt_shedding/**'
       - 'packages/tt_trick_taking/**'
