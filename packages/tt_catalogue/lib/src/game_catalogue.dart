@@ -135,7 +135,7 @@ final class GameCatalogEntry {
   /// Applies defaults, rejects unknown settings, and validates player count.
   GameLaunch createLaunch({
     required int playerCount,
-    GameConfig config = const GameConfig(),
+    GameConfig config = GameConfig(),
   }) {
     if (playerCount < info.minPlayers || playerCount > info.maxPlayers) {
       throw ArgumentError(
@@ -224,7 +224,7 @@ final class GameCatalogue {
           label: 'Starting hand size',
           defaultValue: 7,
           minimum: 3,
-          maximum: 14,
+          maximum: 13,
         ),
       ],
       create: (config) => SheddingGameLaunch(
@@ -248,7 +248,7 @@ final class GameCatalogue {
           label: 'Starting hand size',
           defaultValue: 5,
           minimum: 3,
-          maximum: 10,
+          maximum: 6,
         ),
       ],
       create: (config) => SheddingGameLaunch(
