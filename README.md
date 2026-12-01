@@ -59,8 +59,9 @@ their configuration, rule differences, scoring and presentation.
   Clash and Eight Switch are two configurations of that same engine.
 - `tt_trick_taking`: one configurable engine for dealing, optional private/public
   bidding, follow-suit legality, trump resolution, trick counts and captured
-  Hearts cards, plus contract-bid, Spades bag and Hearts penalty scoring. Named
-  Call Break, Spades and Hearts starter presets compose the same engine.
+  Hearts cards, plus contract-bid, individual/team Spades bag and nil scoring,
+  and Hearts penalty scoring. Call Break, individual/partnership Spades and
+  Hearts presets compose the same engine.
 - `tt_transport`: binary WebSocket host/client connections with bounded
   frames and a certificate-validation hook for pinned TLS connections.
 - `tt_protocol`: versioned Protocol Buffers schema and Dart wire codec, typed
@@ -116,8 +117,8 @@ cryptographic random-number generator.
 1. Stabilise shared contracts, reusable primitives, session lifecycle and privacy.
 2. Prove family reuse with more shedding configurations without forking the engine.
 3. Add shared party/clue mechanics and build Codebreakers as the first party title.
-4. Complete title-specific trick-taking rules: Call Break round progression,
-   Spades partnership/nil bids, and Hearts passing/broken-hearts restrictions.
+4. Complete remaining title-specific trick-taking rules: Call Break round
+   progression, Hearts opening-lead and rotating-pass rules, and match flows.
 5. Add QR/deep-link invite UI, certificate provisioning and durable session-token storage.
 6. Add the game-agnostic cloud relay and reconnect snapshots.
 7. Build the shared Flutter TV/tablet board and private phone controller.
