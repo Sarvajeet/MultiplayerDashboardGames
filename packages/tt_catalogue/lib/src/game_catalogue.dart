@@ -63,14 +63,17 @@ final class GameOptionDefinition {
             'Must be an integer between $minimum and $maximum.',
           );
         }
+        break;
       case GameOptionKind.boolean:
         if (candidate is! bool) {
           throw ArgumentError.value(candidate, key, 'Must be true or false.');
         }
+        break;
       case GameOptionKind.choice:
         if (candidate is! String || !choices.contains(candidate)) {
           throw ArgumentError.value(candidate, key, 'Choose a supported value.');
         }
+        break;
     }
     return candidate;
   }
@@ -115,7 +118,7 @@ final class GameCatalogEntry {
     required this.info,
     required this.family,
     required this.description,
-    required this.options,
+    required List<GameOptionDefinition> options,
     required GameLaunch Function(GameConfig config) create,
   })  : options = List.unmodifiable(options),
         _create = create {
