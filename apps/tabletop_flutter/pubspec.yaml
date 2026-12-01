@@ -1,0 +1,17 @@
+name: tabletop_flutter
+description: Shared-screen Tabletop lobby, board and phone controller shell.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  tt_catalogue:
+    path: ../../tt_catalogue
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+flutter:
+  uses-material-design: true
