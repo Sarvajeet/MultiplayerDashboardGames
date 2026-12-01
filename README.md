@@ -60,8 +60,9 @@ their configuration, rule differences, scoring and presentation.
 - `tt_trick_taking`: one configurable engine for dealing, optional private/public
   bidding, follow-suit legality, trump resolution, trick counts and captured
   Hearts cards, plus contract-bid, individual/team Spades bag and nil scoring,
-  and Hearts penalty scoring. Call Break, individual/partnership Spades and
-  Hearts presets compose the same engine.
+  and Hearts penalty scoring. Hearts includes the two-of-clubs opening lead
+  and a round-based left/right/across/hold passing cycle. Call Break,
+  individual/partnership Spades and Hearts presets compose the same engine.
 - `tt_transport`: binary WebSocket host/client connections with bounded
   frames and a certificate-validation hook for pinned TLS connections.
 - `tt_protocol`: versioned Protocol Buffers schema and Dart wire codec, typed
