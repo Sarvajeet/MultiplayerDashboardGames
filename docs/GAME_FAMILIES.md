@@ -116,15 +116,18 @@ The `packages/tt_trick_taking` package provides one shared deal and trick
 engine with an optional sequential bidding phase, configurable private/public
 bid visibility, follow-suit legality, trump resolution, trick counts, captured
 Hearts and Queen of Spades tracking, public views and seat-private hands. It
-contains reusable `ContractBidScoring`, `SpadesBidScoring` and
-`HeartsPenaltyScoring` strategies, including fractional overtricks, bag
-penalties and shoot-the-moon handling. `TrickTakingTitlePreset.callBreak()`,
-`.spades()` and `.hearts()` compose this same engine with starter rules and
-scoring. They are not yet complete official/rulebook implementations: Spades
-partnership and nil bids, Hearts passing and broken-hearts restrictions, title-
-specific round progression, house rules and match-level scoring still need to
-be added and verified. The 52-card deal supports two to six players by leaving
-any remainder cards undealt.
+contains reusable `ContractBidScoring`, `SpadesBidScoring`,
+`SpadesPartnershipScoring` and `HeartsPenaltyScoring` strategies, including
+fractional overtricks, shared team bags, nil bonuses/penalties, bag penalties
+and shoot-the-moon handling. `TrickTakingTitlePreset.callBreak()`,
+`.spades()`, `.spadesPartnership(teams: ...)` and `.hearts(roundNumber: ...)`
+compose this same engine with starter rules and scoring. The Hearts preset
+enforces the two-of-clubs opening lead, rotates passing left/right/across/hold
+on the four-round cycle, and chooses the opening leader after the exchange.
+These remain starter implementations rather than complete official/rulebook
+versions: Call Break conventions, Hearts match orchestration and title-specific
+house rules still need completion and verification. The 52-card deal supports
+two to six players by leaving any remainder cards undealt.
 
 The initial `packages/tt_shedding` package now has one shared turn engine and
 two deck recipes: `UnoStyleDeck` (four colours, action cards and wilds) and
