@@ -289,6 +289,62 @@ void main() {
       expect(game.privateView(state, 'a').selectedToPass, isEmpty);
     });
 
+
+    test('Hearts opens with the two of clubs and rotates pass direction', () {
+      expect(TrickTakingTitlePreset.heartsPassDirectionForRound(1),
+          HeartsPassDirection.left);
+      expect(TrickTakingTitlePreset.heartsPassDirectionForRound(2),
+          HeartsPassDirection.right);
+      expect(TrickTakingTitlePreset.heartsPassDirectionForRound(3),
+          HeartsPassDirection.across);
+      expect(TrickTakingTitlePreset.heartsPassDirectionForRound(4),
+          HeartsPassDirection.hold);
+      expect(TrickTakingTitlePreset.heartsPassDirectionForRound(5),
+          HeartsPassDirection.left);
+      expect(() => TrickTakingTitlePreset.heartsPassDirectionForRound(0),
+          throwsArgumentError);
+
+      final game = TrickTakingTitlePreset.hearts(roundNumber: 4).game;
+      final state = game.setup(
+          GameConfig(), const ['a', 'b', 'c', 'd'], SeededRng(121));
+      expect(state.phase, TrickTakingPhase.playing);
+      final openingSeat = state.currentSeat;
+      final openingCards = state.hands[openingSeat]!.where((card) =>
+          card.suit == CardSuit.clubs && card.rank == CardRank.two);
+      expect(openingCards, hasLength(1));
+      final legal = game.legalActions(state, openingSeat)
+          .whereType<PlayTrickCard>().toList();
+      expect(legal, hasLength(1));
+      expect(legal.single.cardId, openingCards.single.id);
+      final rejected = game.apply(
+          state, openingSeat,
+          PlayTrickCard(state.hands[openingSeat]!.firstWhere(
+            (card) => card.id != openingCards.single.id).id),
+          SeededRng(1));
+      expect(rejected, isA<Rejected<TrickTakingState>>());
+    });
+
+    test('Hearts selects the opening leader after the passing exchange', () {
+      final game = TrickTakingTitlePreset.hearts(roundNumber: 1).game;
+      var state = game.setup(
+          GameConfig(), const ['a', 'b', 'c', 'd'], SeededRng(122));
+      for (final seat in const ['a', 'b', 'c', 'd']) {
+        final ids = state.hands[seat]!.take(3).map((card) => card.id).toList();
+        state = (game.apply(state, seat, SubmitPassCards(ids), SeededRng(1))
+            as Applied<TrickTakingState>).next;
+      }
+      expect(state.phase, TrickTakingPhase.playing);
+      final openingSeat = state.currentSeat;
+      expect(state.hands[openingSeat]!.any((card) =>
+          card.suit == CardSuit.clubs && card.rank == CardRank.two), isTrue);
+      final legal = game.legalActions(state, openingSeat)
+          .whereType<PlayTrickCard>().toList();
+      expect(legal, hasLength(1));
+      expect(state.hands[openingSeat]!
+          .firstWhere((card) => card.id == legal.single.cardId).rank,
+          CardRank.two);
+    });
+
     test('Hearts prevents leading hearts until broken and point cards on first trick', () {
       final game = TrickTakingTitlePreset.hearts().game;
       final state = TrickTakingState(
