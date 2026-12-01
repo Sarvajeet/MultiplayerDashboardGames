@@ -166,7 +166,7 @@ final class TrickTakingTitlePreset {
       info: info,
       game: TrickTakingGame(
         gameInfo: info,
-        rules: const TrickTakingRules(
+        rules: TrickTakingRules(
           mustFollowSuit: true,
           requireBids: false,
           passCards: 3,
