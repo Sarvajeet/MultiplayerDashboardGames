@@ -61,7 +61,7 @@ void main() {
     test('uses the penalty threshold to complete a Hearts match', () {
       final titleMatch = TrickTakingTitleMatch.hearts(
         seats: seats,
-        penaltyLimit: 20,
+        penaltyLimit: 40,
       );
       var matchState = titleMatch.initialState;
       final completedRound = TrickTakingState(
@@ -74,8 +74,8 @@ void main() {
         trumpSuit: null,
         trickNumber: 13,
         phase: TrickTakingPhase.finished,
-        capturedHearts: const {'a': 13, 'b': 0, 'c': 0, 'd': 0},
-        queenOfSpadesCapturedBy: 'b',
+        capturedHearts: const {'a': 12, 'b': 1, 'c': 0, 'd': 0},
+        queenOfSpadesCapturedBy: 'a',
         winners: const ['d'],
       );
 
