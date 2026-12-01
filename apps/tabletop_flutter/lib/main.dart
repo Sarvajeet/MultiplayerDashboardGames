@@ -1,0 +1,517 @@
+import 'dart:async';
+import 'package:tt_protocol/tt_protocol.dart';
+import 'tabletop_controller_client.dart';
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:tt_catalogue/tt_catalogue.dart';
+
+void main() => runApp(const TabletopApp());
+
+class TabletopApp extends StatelessWidget {
+  const TabletopApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = Color(0xFF17221F);
+    const canvas = Color(0xFFF4F2EA);
+    return MaterialApp(
+      title: 'Tabletop',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        scaffoldBackgroundColor: canvas,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF176B55),
+          brightness: Brightness.light,
+          surface: canvas,
+        ),
+        textTheme: ThemeData.light().textTheme.apply(
+          bodyColor: ink,
+          displayColor: ink,
+        ),
+      ),
+      home: const LobbyScreen(),
+    );
+  }
+}
+
+class LobbyScreen extends StatefulWidget {
+  const LobbyScreen({super.key});
+
+  @override
+  State<LobbyScreen> createState() => _LobbyScreenState();
+}
+
+class _LobbyScreenState extends State<LobbyScreen> {
+  final _catalogue = GameCatalogue.standard;
+  String _query = '';
+  int _players = 4;
+  GameFamily? _family;
+  GameCatalogEntry? _selected;
+
+  List<GameCatalogEntry> get _games => _catalogue.search(
+        query: _query,
+        playerCount: _players,
+        family: _family,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final columns = width >= 1100 ? 3 : width >= 700 ? 2 : 1;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1240),
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(width >= 700 ? 36 : 20, 28,
+                      width >= 700 ? 36 : 20, 16),
+                  sliver: SliverToBoxAdapter(child: _header()),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: width >= 700 ? 36 : 20),
+                  sliver: SliverToBoxAdapter(child: _hero()),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(width >= 700 ? 36 : 20, 28,
+                      width >= 700 ? 36 : 20, 12),
+                  sliver: SliverToBoxAdapter(child: _filters()),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: width >= 700 ? 36 : 20),
+                  sliver: _games.isEmpty
+                      ? const SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.all(32),
+                            child: Text('No games match those filters. Try another player count or search.'),
+                          ),
+                        )
+                      : SliverGrid(
+                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: columns,
+                            crossAxisSpacing: 14,
+                            mainAxisSpacing: 14,
+                            mainAxisExtent: 196,
+                          ),
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) => _gameCard(_games[index]),
+                            childCount: _games.length,
+                          ),
+                        ),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(width >= 700 ? 36 : 20, 24,
+                      width >= 700 ? 36 : 20, 36),
+                  sliver: SliverToBoxAdapter(child: _selectedPanel()),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header() => Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: const Color(0xFF176B55),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Icon(Icons.grid_view_rounded, color: Colors.white),
+          ),
+          const SizedBox(width: 12),
+          const Text('tabletop', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.8)),
+          const Spacer(),
+          const Chip(
+            avatar: Icon(Icons.hub_outlined, size: 16),
+            label: Text('Shared table'),
+            side: BorderSide.none,
+            backgroundColor: Color(0xFFE7EDE7),
+          ),
+        ],
+      );
+
+  Widget _hero() => Container(
+        padding: const EdgeInsets.all(28),
+        decoration: BoxDecoration(
+          color: const Color(0xFF172E28),
+          borderRadius: BorderRadius.circular(28),
+        ),
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('PICK A GAME.\nBRING EVERYONE IN.',
+                style: TextStyle(color: Colors.white, fontSize: 30, height: 1.05, fontWeight: FontWeight.w900, letterSpacing: -1)),
+            SizedBox(height: 12),
+            Text('The big screen is the table. Your phone is your hand.',
+                style: TextStyle(color: Color(0xFFD4E2D9), fontSize: 15)),
+            SizedBox(height: 22),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _HeroTag(icon: Icons.tv_rounded, label: 'Public board'),
+                _HeroTag(icon: Icons.phone_iphone_rounded, label: 'Private hands'),
+                _HeroTag(icon: Icons.people_alt_outlined, label: 'Play together'),
+              ],
+            ),
+          ],
+        ),
+      );
+
+  Widget _filters() => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('The game shelf', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, letterSpacing: -0.6)),
+          const SizedBox(height: 14),
+          TextField(
+            onChanged: (value) => setState(() => _query = value),
+            decoration: InputDecoration(
+              hintText: 'Search games or mechanics',
+              prefixIcon: const Icon(Icons.search),
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+              contentPadding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _FilterChip(label: 'All families', selected: _family == null, onTap: () => setState(() => _family = null)),
+              _FilterChip(label: 'Shedding', selected: _family == GameFamily.shedding, onTap: () => setState(() => _family = GameFamily.shedding)),
+              _FilterChip(label: 'Trick-taking', selected: _family == GameFamily.trickTaking, onTap: () => setState(() => _family = GameFamily.trickTaking)),
+              const SizedBox(width: 8),
+              const Padding(padding: EdgeInsets.symmetric(vertical: 9), child: Text('Players')),
+              IconButton(onPressed: _players > 2 ? () => setState(() => _players--) : null, icon: const Icon(Icons.remove_circle_outline)),
+              Text('$_players', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              IconButton(onPressed: _players < 8 ? () => setState(() => _players++) : null, icon: const Icon(Icons.add_circle_outline)),
+            ],
+          ),
+        ],
+      );
+
+  Widget _gameCard(GameCatalogEntry entry) {
+    final isSelected = _selected?.info.id == entry.info.id;
+    final isShedding = entry.family == GameFamily.shedding;
+    return InkWell(
+      borderRadius: BorderRadius.circular(22),
+      onTap: () => setState(() => _selected = entry),
+      child: Card(
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: isSelected ? const Color(0xFF176B55) : const Color(0xFFE7E6DE), width: isSelected ? 2 : 1),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(color: isShedding ? const Color(0xFFFFE9D5) : const Color(0xFFE2EBF8), borderRadius: BorderRadius.circular(13)),
+                    child: Icon(isShedding ? Icons.style_rounded : Icons.auto_awesome, color: isShedding ? const Color(0xFFB45B21) : const Color(0xFF315C91)),
+                  ),
+                  const Spacer(),
+                  if (isSelected) const Icon(Icons.check_circle, color: Color(0xFF176B55)),
+                  Text('${entry.info.minPlayers}-${entry.info.maxPlayers} players', style: const TextStyle(fontSize: 12, color: Color(0xFF68716C))),
+                ],
+              ),
+              const Spacer(),
+              Text(entry.info.name, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              Text(entry.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF68716C), height: 1.35, fontSize: 13)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _selectedPanel() {
+    final entry = _selected;
+    if (entry == null) {
+      return Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(color: const Color(0xFFEAE9E1), borderRadius: BorderRadius.circular(20)),
+        child: const Row(children: [Icon(Icons.touch_app_outlined), SizedBox(width: 12), Expanded(child: Text('Choose a game to prepare your table.'))]),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(color: const Color(0xFFE4ECE5), borderRadius: BorderRadius.circular(22)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('READY WHEN YOU ARE', style: TextStyle(fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w800, color: Color(0xFF426052))),
+          const SizedBox(height: 6),
+          Text(entry.info.name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 4),
+          Text('$_players players · shared engine: ${entry.family.name}', style: const TextStyle(color: Color(0xFF52665B))),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              FilledButton.icon(
+                onPressed: () => _openLaunch(entry, board: true),
+                icon: const Icon(Icons.tv),
+                label: const Text('Open table display'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _openLaunch(entry, board: false),
+                icon: const Icon(Icons.phone_iphone),
+                label: const Text('Open player controller'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openLaunch(GameCatalogEntry entry, {required bool board}) {
+    try {
+      final launch = _catalogue.createLaunch(gameId: entry.info.id, playerCount: _players);
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => board
+            ? BoardPreviewScreen(launch: launch, players: _players)
+            : ControllerJoinScreen(launch: launch, players: _players),
+      ));
+    } on ArgumentError catch (error) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message?.toString() ?? 'Unable to launch game')));
+    }
+  }
+}
+
+class BoardPreviewScreen extends StatelessWidget {
+  const BoardPreviewScreen({super.key, required this.launch, required this.players});
+  final GameLaunch launch;
+  final int players;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Table display'), backgroundColor: const Color(0xFF172E28), foregroundColor: Colors.white),
+        backgroundColor: const Color(0xFF172E28),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.grid_view_rounded, size: 42, color: Color(0xFFB7D5C5)),
+                  const SizedBox(height: 18),
+                  Text(launch.info.name, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 8),
+                  Text('$players seats · public table view', style: const TextStyle(color: Color(0xFFD4E2D9), fontSize: 16)),
+                  const SizedBox(height: 32),
+                  Expanded(
+                    child: GridView.builder(
+                      shrinkWrap: true,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: players > 4 ? 4 : 2, crossAxisSpacing: 12, mainAxisSpacing: 12),
+                      itemCount: players,
+                      itemBuilder: (context, index) => Container(
+                        decoration: BoxDecoration(color: const Color(0xFF25463A), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0xFF456B59))),
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          const Icon(Icons.person_outline, color: Color(0xFFB7D5C5), size: 32),
+                          const SizedBox(height: 8),
+                          Text('Seat ${index + 1}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                          const Text('Waiting to join', style: TextStyle(color: Color(0xFFB7D5C5), fontSize: 12)),
+                        ]),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('Preview shell only · connect a host session to make this a live table', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFB7D5C5), fontSize: 12)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class ControllerJoinScreen extends StatefulWidget {
+  const ControllerJoinScreen({super.key, required this.launch, required this.players});
+  final GameLaunch launch;
+  final int players;
+
+  @override
+  State<ControllerJoinScreen> createState() => _ControllerJoinScreenState();
+}
+
+class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
+  final _host = TextEditingController(text: 'wss://');
+  final _invite = TextEditingController();
+  TabletopControllerClient? _client;
+  StreamSubscription<Envelope>? _subscription;
+  Snapshot? _snapshot;
+  String? _status;
+  String? _error;
+  bool _connecting = false;
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    _client?.close();
+    _host.dispose();
+    _invite.dispose();
+    super.dispose();
+  }
+
+  Future<void> _connect() async {
+    setState(() { _connecting = true; _error = null; _status = 'Connecting to host…'; });
+    try {
+      final client = await TabletopControllerClient.connect(
+        hostUri: Uri.parse(_host.text.trim()),
+        invitePayload: _invite.text.trim(),
+      );
+      _client = client;
+      _subscription = client.messages.listen((envelope) {
+        if (!mounted) return;
+        final body = envelope.body;
+        setState(() {
+          if (body is Snapshot) {
+            _snapshot = body;
+            _status = 'Live · state version ${body.stateVersion}';
+          } else if (body is EventBatch) {
+            _status = 'Update received · state version ${body.stateVersion}';
+          } else if (body is ActionResult) {
+            _status = body.accepted ? 'Action accepted' : 'Action rejected: ${body.message}';
+          } else if (body is Notice) {
+            _status = body.localizationKey;
+          }
+        });
+      }, onError: (Object error) {
+        if (mounted) setState(() => _error = error.toString());
+      }, onDone: () {
+        if (mounted) setState(() => _status = 'Connection closed');
+      });
+      if (!mounted) return;
+      setState(() {
+        _connecting = false;
+        _status = 'Paired · seat ${client.welcome.seatId}';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() { _connecting = false; _error = error.toString(); _status = null; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Join a table')),
+    body: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: ListView(
+          padding: const EdgeInsets.all(22),
+          children: [
+            const Icon(Icons.phonelink_ring_rounded, size: 44, color: Color(0xFF176B55)),
+            const SizedBox(height: 12),
+            Text(widget.launch.info.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 6),
+            const Text('Connect this phone to the host using the invite generated for your seat.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF68716C))),
+            const SizedBox(height: 24),
+            TextField(
+              controller: _host,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'Host WebSocket address', hintText: 'wss://your-host.example/ws', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _invite,
+              minLines: 3,
+              maxLines: 5,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'Invite QR payload', hintText: '{"ticketId":"…","secret":"…"}', border: OutlineInputBorder(), alignLabelWithHint: true),
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: _connecting || _client != null ? null : _connect,
+              icon: _connecting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.link),
+              label: Text(_connecting ? 'Connecting…' : 'Connect securely'),
+            ),
+            if (_status != null) ...[
+              const SizedBox(height: 16),
+              Text(_status!, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: const TextStyle(color: Color(0xFFB3261E))),
+            ],
+            if (_snapshot != null) ...[
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(color: const Color(0xFFE8EEE8), borderRadius: BorderRadius.circular(18)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('PRIVATE SEAT SNAPSHOT', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1, fontSize: 11)),
+                  const SizedBox(height: 10),
+                  Text('State version: ${_snapshot!.stateVersion}'),
+                  Text('Public view: ${_snapshot!.publicView.length} bytes'),
+                  Text('Private view: ${_snapshot!.privateView.length} bytes'),
+                  Text('Legal actions: ${_snapshot!.legalActions.length}'),
+                  const SizedBox(height: 8),
+                  const Text('The secure channel is live. Rendering cards and action controls requires the selected game family’s view codec.', style: TextStyle(fontSize: 12, height: 1.4)),
+                ]),
+              ),
+              OutlinedButton.icon(
+                onPressed: _client?.requestSnapshot,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Refresh seat snapshot'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _HeroTag extends StatelessWidget {
+  const _HeroTag({required this.icon, required this.label});
+  final IconData icon;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+        decoration: BoxDecoration(color: const Color(0xFF29483D), borderRadius: BorderRadius.circular(30)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 15, color: const Color(0xFFD4E2D9)),
+          const SizedBox(width: 6),
+          Text(label, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+        ]),
+      );
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) => onTap(),
+        selectedColor: const Color(0xFFDCEAE0),
+        side: BorderSide(color: selected ? const Color(0xFF176B55) : const Color(0xFFE1E2DA)),
+      );
+}
