@@ -9,6 +9,10 @@ dependencies:
     sdk: flutter
   tt_catalogue:
     path: ../../packages/tt_catalogue
+  tt_protocol:
+    path: ../../packages/tt_protocol
+  tt_transport:
+    path: ../../packages/tt_transport
 dev_dependencies:
   flutter_test:
     sdk: flutter
