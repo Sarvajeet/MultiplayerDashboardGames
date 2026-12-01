@@ -20,7 +20,7 @@ The `shared-game-engine` branch contains a tested pure-Dart foundation.
 | `packages/tt_transport` | Binary WebSocket host/client transport with frame limits and optional TLS certificate validation |
 | `packages/tt_protocol` | Versioned Protocol Buffers, integrated TLS-first table host, board/controller session hub, privacy-filtered fanout and challenge-based pairing/resume |
 | `packages/tt_trick_taking` | Shared trick-taking engine, multi-round title coordinator, scoring and starter Call Break, Spades and Hearts presets |
-| `packages/tt_catalogue` | Unified game discovery, lobby filters, validated options and typed launch factories across game families |
+| `packages/tt_catalogue` | Unified game discovery, lobby filters, validated options and typed launch factories across game families |\n| `apps/tabletop_flutter` | Responsive Flutter lobby plus TV/tablet board and phone-controller UI shells backed by the catalogue |
 
 The WebSocket transport and versioned protocol packages are now in place.
 The integrated `ProtocolTableHost` assembles the TLS-first WebSocket pairing
@@ -120,7 +120,7 @@ dart test
 GitHub Actions runs dependency resolution, analysis and tests for all six
 packages on pushes to `shared-game-engine` and on pull requests.
 
-The host must provide a cryptographically secure seed to `SeededRng`. The RNG
+Run the Flutter shell separately from its app directory:\n\n```sh\ncd apps/tabletop_flutter\nflutter pub get\nflutter run\n```\n\nGitHub Actions also runs Flutter analysis and widget tests when app or dependent\npackage files change.\n\nThe host must provide a cryptographically secure seed to `SeededRng`. The RNG
 is deterministic for reproducible game logic and testing; it is not a
 cryptographic random-number generator.
 
