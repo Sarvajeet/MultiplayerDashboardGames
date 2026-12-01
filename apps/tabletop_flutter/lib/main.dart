@@ -25,14 +25,6 @@ class TabletopApp extends StatelessWidget {
           bodyColor: ink,
           displayColor: ink,
         ),
-        cardTheme: CardTheme(
-          color: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(22),
-            side: const BorderSide(color: Color(0xFFE7E6DE)),
-          ),
-        ),
       ),
       home: const LobbyScreen(),
     );
