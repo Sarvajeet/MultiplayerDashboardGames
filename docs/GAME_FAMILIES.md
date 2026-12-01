@@ -124,10 +124,20 @@ and shoot-the-moon handling. `TrickTakingTitlePreset.callBreak()`,
 compose this same engine with starter rules and scoring. The Hearts preset
 enforces the two-of-clubs opening lead, rotates passing left/right/across/hold
 on the four-round cycle, and chooses the opening leader after the exchange.
-These remain starter implementations rather than complete official/rulebook
-versions: Call Break conventions, Hearts match orchestration and title-specific
-house rules still need completion and verification. The 52-card deal supports
-two to six players by leaving any remainder cards undealt.
+The `TrickTakingTitleMatch` coordinator now advances Call Break, Spades and
+Hearts across rounds, carries cumulative scores and Spades bags, applies match
+limits, and selects Hearts' pass direction from the round number. These remain
+starter implementations rather than complete official/rulebook versions:
+regional Call Break conventions and title-specific house rules still need
+completion and verification. The 52-card deal supports two to six players by
+leaving any remainder cards undealt.
+
+The new `packages/tt_catalogue` package exposes a single lobby-facing game
+directory. It registers the built-in shedding and trick-taking titles, filters
+by text, player count, family and tags, validates title-specific options, and
+returns typed launch objects that point back to the existing family engines.
+This keeps game selection separate from rules implementation and gives the
+future Flutter lobby one stable discovery API.
 
 The initial `packages/tt_shedding` package now has one shared turn engine and
 two deck recipes: `UnoStyleDeck` (four colours, action cards and wilds) and
