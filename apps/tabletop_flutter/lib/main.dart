@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'package:tt_protocol/tt_protocol.dart';
+import 'tabletop_controller_client.dart';
+
 import 'package:flutter/material.dart';
 import 'package:tt_catalogue/tt_catalogue.dart';
 
@@ -285,7 +289,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
       Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => board
             ? BoardPreviewScreen(launch: launch, players: _players)
-            : ControllerPreviewScreen(launch: launch, players: _players),
+            : ControllerJoinScreen(launch: launch, players: _players),
       ));
     } on ArgumentError catch (error) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message?.toString() ?? 'Unable to launch game')));
@@ -342,48 +346,142 @@ class BoardPreviewScreen extends StatelessWidget {
       );
 }
 
-class ControllerPreviewScreen extends StatelessWidget {
-  const ControllerPreviewScreen({super.key, required this.launch, required this.players});
+class ControllerJoinScreen extends StatefulWidget {
+  const ControllerJoinScreen({super.key, required this.launch, required this.players});
   final GameLaunch launch;
   final int players;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Player controller')),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Icon(Icons.phone_iphone_rounded, size: 42, color: Color(0xFF176B55)),
-                  const SizedBox(height: 16),
-                  Text(launch.info.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
-                  const SizedBox(height: 8),
-                  Text('$players players · private player space', textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF68716C))),
-                  const SizedBox(height: 28),
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(color: const Color(0xFFE8EEE8), borderRadius: BorderRadius.circular(20)),
-                    child: const Column(children: [
-                      Icon(Icons.qr_code_2_rounded, size: 64),
-                      SizedBox(height: 8),
-                      Text('Join a table', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-                      SizedBox(height: 6),
-                      Text('A QR invite and authenticated seat pairing will appear here when the host connection is enabled.', textAlign: TextAlign.center, style: TextStyle(height: 1.4)),
-                    ]),
-                  ),
-                  const SizedBox(height: 18),
-                  const Text('No hand or opponent data is fabricated in this preview. The private controller will render only the authenticated seat projection.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Color(0xFF68716C))),
-                ],
-              ),
-            ),
-          ),
-        ),
+  State<ControllerJoinScreen> createState() => _ControllerJoinScreenState();
+}
+
+class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
+  final _host = TextEditingController(text: 'wss://');
+  final _invite = TextEditingController();
+  TabletopControllerClient? _client;
+  StreamSubscription<Envelope>? _subscription;
+  Snapshot? _snapshot;
+  String? _status;
+  String? _error;
+  bool _connecting = false;
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    _client?.close();
+    _host.dispose();
+    _invite.dispose();
+    super.dispose();
+  }
+
+  Future<void> _connect() async {
+    setState(() { _connecting = true; _error = null; _status = 'Connecting to host…'; });
+    try {
+      final client = await TabletopControllerClient.connect(
+        hostUri: Uri.parse(_host.text.trim()),
+        invitePayload: _invite.text.trim(),
       );
+      _client = client;
+      _subscription = client.messages.listen((envelope) {
+        if (!mounted) return;
+        final body = envelope.body;
+        setState(() {
+          if (body is Snapshot) {
+            _snapshot = body;
+            _status = 'Live · state version ${body.stateVersion}';
+          } else if (body is EventBatch) {
+            _status = 'Update received · state version ${body.stateVersion}';
+          } else if (body is ActionResult) {
+            _status = body.accepted ? 'Action accepted' : 'Action rejected: ${body.message}';
+          } else if (body is Notice) {
+            _status = body.localizationKey;
+          }
+        });
+      }, onError: (Object error) {
+        if (mounted) setState(() => _error = error.toString());
+      }, onDone: () {
+        if (mounted) setState(() => _status = 'Connection closed');
+      });
+      if (!mounted) return;
+      setState(() {
+        _connecting = false;
+        _status = 'Paired · seat ${client.welcome.seatId}';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() { _connecting = false; _error = error.toString(); _status = null; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Join a table')),
+    body: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: ListView(
+          padding: const EdgeInsets.all(22),
+          children: [
+            const Icon(Icons.phonelink_ring_rounded, size: 44, color: Color(0xFF176B55)),
+            const SizedBox(height: 12),
+            Text(widget.launch.info.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 6),
+            const Text('Connect this phone to the host using the invite generated for your seat.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF68716C))),
+            const SizedBox(height: 24),
+            TextField(
+              controller: _host,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'Host WebSocket address', hintText: 'wss://your-host.example/ws', border: OutlineInputBorder()),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _invite,
+              minLines: 3,
+              maxLines: 5,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'Invite QR payload', hintText: '{"ticketId":"…","secret":"…"}', border: OutlineInputBorder(), alignLabelWithHint: true),
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: _connecting || _client != null ? null : _connect,
+              icon: _connecting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.link),
+              label: Text(_connecting ? 'Connecting…' : 'Connect securely'),
+            ),
+            if (_status != null) ...[
+              const SizedBox(height: 16),
+              Text(_status!, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: const TextStyle(color: Color(0xFFB3261E))),
+            ],
+            if (_snapshot case final snapshot?) ...[
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(color: const Color(0xFFE8EEE8), borderRadius: BorderRadius.circular(18)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('PRIVATE SEAT SNAPSHOT', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1, fontSize: 11)),
+                  const SizedBox(height: 10),
+                  Text('State version: ${snapshot.stateVersion}'),
+                  Text('Public view: ${snapshot.publicView.length} bytes'),
+                  Text('Private view: ${snapshot.privateView.length} bytes'),
+                  Text('Legal actions: ${snapshot.legalActions.length}'),
+                  const SizedBox(height: 8),
+                  const Text('The secure channel is live. Rendering cards and action controls requires the selected game family’s view codec.', style: TextStyle(fontSize: 12, height: 1.4)),
+                ]),
+              ),
+              OutlinedButton.icon(
+                onPressed: _client?.requestSnapshot,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Refresh seat snapshot'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _HeroTag extends StatelessWidget {
