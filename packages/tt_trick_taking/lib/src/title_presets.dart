@@ -1,6 +1,7 @@
 import 'package:tt_engine/tt_engine.dart';
 
 import 'scoring.dart';
+import 'spades_partnership_scoring.dart';
 import 'trick_taking_game.dart';
 
 /// A named title configuration composed from the shared trick-taking engine
@@ -94,6 +95,46 @@ final class TrickTakingTitlePreset {
         ),
       ),
       scoring: const SpadesBidScoring(),
+    );
+  }
+
+  /// Four-player partnership Spades configuration with nil bids.
+  ///
+  /// [teams] maps each seat to one of exactly two team identifiers, with
+  /// two seats per team. A bid of zero is scored as nil.
+  factory TrickTakingTitlePreset.spadesPartnership({
+    required Map<SeatId, String> teams,
+    int nilBonus = 100,
+    int bagLimit = 10,
+    int bagPenalty = 100,
+  }) {
+    const info = GameInfo(
+      id: 'spades-partnership',
+      name: 'Spades Partnerships',
+      version: 1,
+      minPlayers: 4,
+      maxPlayers: 4,
+      tags: {'cards', 'trick-taking', 'bidding', 'trump', 'partnership'},
+    );
+    return TrickTakingTitlePreset(
+      info: info,
+      game: TrickTakingGame(
+        gameInfo: info,
+        rules: const TrickTakingRules(
+          trumpSuit: CardSuit.spades,
+          mustFollowSuit: true,
+          requireBids: true,
+          minimumBid: 0,
+          maximumBid: 13,
+          revealBids: true,
+        ),
+      ),
+      scoring: SpadesPartnershipScoring(
+        teams: teams,
+        nilBonus: nilBonus,
+        bagLimit: bagLimit,
+        bagPenalty: bagPenalty,
+      ),
     );
   }
 
