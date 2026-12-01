@@ -59,6 +59,43 @@ void main() {
       expect(state.totals[a], 33);
     });
 
+
+    test('carries partnership Spades team bags across rounds', () {
+      final match = TrickMatch(
+        seats: [a, b, c, d],
+        scoring: SpadesPartnershipScoring(
+          teams: const {a: 'north-south', c: 'north-south', b: 'east-west', d: 'east-west'},
+          bagLimit: 3,
+          bagPenalty: 100,
+        ),
+        maximumRounds: 2,
+      );
+
+      var state = match.recordRound(match.initialState, TrickRoundResult(
+        seats: [a, b, c, d],
+        tricksWon: {a: 3, b: 2, c: 2, d: 2},
+        bids: {a: 2, b: 2, c: 2, d: 2},
+      ));
+      expect(state.bags[a], 1);
+      expect(state.bags[c], 1);
+      expect(state.bags[b], 0);
+      expect(state.totals[a], 41);
+      expect(state.totals[c], 41);
+
+      state = match.recordRound(state, TrickRoundResult(
+        seats: [a, b, c, d],
+        tricksWon: {a: 3, b: 2, c: 3, d: 2},
+        bids: {a: 2, b: 2, c: 2, d: 2},
+      ));
+      // The partners' three combined overtricks trigger one team bag penalty.
+      expect(state.bags[a], 0);
+      expect(state.bags[c], 0);
+      expect(state.totals[a], -17);
+      expect(state.totals[c], -17);
+      expect(state.totals[b], 80);
+      expect(state.totals[d], 80);
+    });
+
     test('supports lowest-score wins for Hearts-style penalties', () {
       final match = TrickMatch(
         seats: [a, b, c, d],
