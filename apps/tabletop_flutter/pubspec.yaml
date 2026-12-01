@@ -8,7 +8,7 @@ dependencies:
   flutter:
     sdk: flutter
   tt_catalogue:
-    path: ../../tt_catalogue
+    path: ../../packages/tt_catalogue
 dev_dependencies:
   flutter_test:
     sdk: flutter
