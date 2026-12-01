@@ -67,6 +67,7 @@ class TrickTakingRules {
     this.passDirection = HeartsPassDirection.hold,
     this.forbidHeartsLeadUntilBroken = false,
     this.forbidPointCardsOnFirstTrick = false,
+    this.requireTwoOfClubsLead = false,
   })  : assert(cardsPerPlayer == null || cardsPerPlayer > 0),
         assert(minimumBid >= 0),
         assert(maximumBid == null || maximumBid >= minimumBid),
@@ -83,6 +84,7 @@ class TrickTakingRules {
   final HeartsPassDirection passDirection;
   final bool forbidHeartsLeadUntilBroken;
   final bool forbidPointCardsOnFirstTrick;
+  final bool requireTwoOfClubsLead;
 }
 
 sealed class TrickTakingAction {
@@ -320,12 +322,23 @@ final class TrickTakingGame
       offset += count;
     }
 
+    final openingLeaderIndex = rules.requireTwoOfClubsLead
+        ? seats.indexWhere((seat) => hands[seat]!.any((card) =>
+            card.suit == CardSuit.clubs && card.rank == CardRank.two))
+        : 0;
+    if (openingLeaderIndex < 0) {
+      throw StateError('The two of clubs must be dealt to enforce the Hearts opening lead.');
+    }
+    final startsWithPassing = !rules.requireBids &&
+        rules.passCards > 0 &&
+        rules.passDirection != HeartsPassDirection.hold;
+
     return TrickTakingState(
       seats: seats,
       hands: hands,
       currentTrick: const [],
-      currentPlayerIndex: 0,
-      trickLeaderIndex: 0,
+      currentPlayerIndex: startsWithPassing ? 0 : openingLeaderIndex,
+      trickLeaderIndex: openingLeaderIndex,
       tricksWon: {for (final seat in seats) seat: 0},
       trumpSuit: rules.trumpSuit,
       trickNumber: 0,
@@ -361,6 +374,15 @@ final class TrickTakingGame
     }
 
     final hand = state.hands[seat]!;
+    if (rules.requireTwoOfClubsLead &&
+        state.trickNumber == 0 &&
+        state.currentTrick.isEmpty) {
+      final openingCard = hand.where((card) =>
+          card.suit == CardSuit.clubs && card.rank == CardRank.two).toList();
+      if (openingCard.isNotEmpty) {
+        return List.unmodifiable(openingCard.map((card) => PlayTrickCard(card.id)));
+      }
+    }
     var playable = hand;
     if (rules.mustFollowSuit && state.currentTrick.isNotEmpty) {
       final leadSuit = state.currentTrick.first.card.suit;
@@ -433,9 +455,16 @@ final class TrickTakingGame
           }
         }
       }
+      final openingLeaderIndex = rules.requireTwoOfClubsLead
+          ? state.seats.indexWhere((candidate) => hands[candidate]!.any((card) =>
+              card.suit == CardSuit.clubs && card.rank == CardRank.two))
+          : state.trickLeaderIndex;
+      if (openingLeaderIndex < 0) {
+        return const Rejected(RejectReason.illegalAction);
+      }
       final next = TrickTakingState(
         seats: state.seats, hands: hands, currentTrick: const [],
-        currentPlayerIndex: state.trickLeaderIndex, trickLeaderIndex: state.trickLeaderIndex,
+        currentPlayerIndex: openingLeaderIndex, trickLeaderIndex: openingLeaderIndex,
         tricksWon: state.tricksWon, trumpSuit: state.trumpSuit, trickNumber: 0,
         phase: TrickTakingPhase.playing, bids: state.bids,
         capturedHearts: state.heartsCaptured,
