@@ -104,9 +104,10 @@ final class TrickMatch {
         seat: state.totals[seat]! + (result.scores[seat] ?? 0),
     };
     final nextRound = state.roundsPlayed + 1;
+    // Both contract targets and penalty limits are reached by crossing the
+    // configured positive threshold. The win direction only affects ranking.
     final reachedTarget = targetScore != null &&
-        totals.values.any((score) =>
-            highestScoreWins ? score >= targetScore! : score <= -targetScore!);
+        totals.values.any((score) => score >= targetScore!);
     final complete = (maximumRounds != null && nextRound >= maximumRounds!) ||
         reachedTarget;
     final best = highestScoreWins
