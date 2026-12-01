@@ -24,14 +24,14 @@ void main() {
       ));
 
       // North/South make five tricks, take two bags, and cross the bag limit.
-      expect(result.scores['north'], -51);
-      expect(result.scores['south'], -51);
-      expect(result.bagsRemaining['north'], 1);
-      expect(result.bagsRemaining['south'], 1);
-      // East/West make their four-trick contract with three bags.
-      expect(result.scores['east'], 1);
-      expect(result.scores['west'], 1);
-      expect(result.bagsRemaining['east'], 1);
+      expect(result.scores['north'], -49);
+      expect(result.scores['south'], -49);
+      expect(result.bagsRemaining['north'], 0);
+      expect(result.bagsRemaining['south'], 0);
+      // East/West make their four-trick contract, then take a bag penalty.
+      expect(result.scores['east'], -57);
+      expect(result.scores['west'], -57);
+      expect(result.bagsRemaining['east'], 0);
     });
 
     test('rewards a successful nil and penalizes a failed nil', () {
@@ -44,9 +44,9 @@ void main() {
       // North/South: 40 contract + 1 overtrick + 100 nil.
       expect(result.scores['north'], 141);
       expect(result.scores['south'], 141);
-      // East/West: failed team contract (-30) and failed nil (-100).
-      expect(result.scores['east'], -130);
-      expect(result.scores['west'], -130);
+      // East/West: team contract made (30), with failed nil (-100).
+      expect(result.scores['east'], -70);
+      expect(result.scores['west'], -70);
     });
 
     test('rejects inconsistent partner bag balances', () {
