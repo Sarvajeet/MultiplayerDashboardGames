@@ -62,7 +62,7 @@ their configuration, rule differences, scoring and presentation.
   Hearts cards, plus contract-bid, individual/team Spades bag and nil scoring,
   and Hearts penalty scoring. Hearts includes the two-of-clubs opening lead
   and a round-based left/right/across/hold passing cycle. Call Break,
-  individual/partnership Spades and Hearts presets compose the same engine.
+  individual/partnership Spades and Hearts presets compose the same engine.\n  `TrickTakingTitleMatch` advances Call Break, Spades and Hearts rounds,\n  automatically rotates Hearts passing, and carries match totals and bags.
 - `tt_transport`: binary WebSocket host/client connections with bounded
   frames and a certificate-validation hook for pinned TLS connections.
 - `tt_protocol`: versioned Protocol Buffers schema and Dart wire codec, typed
