@@ -1,6 +1,7 @@
 import 'package:tt_engine/tt_engine.dart';
 
 import 'scoring.dart';
+import 'spades_partnership_scoring.dart';
 
 /// Immutable cumulative state for a multi-round trick-taking match.
 final class TrickMatchState {
@@ -92,7 +93,10 @@ final class TrickMatch {
       bids: round.bids,
       heartsCaptured: round.heartsCaptured,
       queenOfSpadesCapturedBy: round.queenOfSpadesCapturedBy,
-      existingBags: scoring is SpadesBidScoring ? state.bags : round.existingBags,
+      existingBags: scoring is SpadesBidScoring ||
+              scoring is SpadesPartnershipScoring
+          ? state.bags
+          : round.existingBags,
     );
     final result = scoring.score(input);
     final totals = {
@@ -112,7 +116,8 @@ final class TrickMatch {
     return TrickMatchState(
       seats: seats,
       totals: totals,
-      bags: scoring is SpadesBidScoring
+      bags: scoring is SpadesBidScoring ||
+              scoring is SpadesPartnershipScoring
           ? result.bagsRemaining
           : state.bags,
       roundsPlayed: nextRound,
