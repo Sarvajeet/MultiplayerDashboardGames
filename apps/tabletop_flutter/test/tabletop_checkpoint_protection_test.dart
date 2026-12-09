@@ -42,7 +42,8 @@ void main() {
       final second = await protector.seal(plaintext);
       expect(first, isNot(second));
 
-      final tampered = Uint8List.fromList(first)..[first.length - 1] ^= 0x01;
+      final tampered = Uint8List.fromList(first);
+      tampered[tampered.length - 1] ^= 0x01;
       await expectLater(protector.open(tampered), throwsA(anything));
     });
 
