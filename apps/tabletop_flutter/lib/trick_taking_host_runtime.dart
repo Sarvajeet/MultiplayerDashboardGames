@@ -35,8 +35,8 @@ final class TrickTakingHostRuntime {
     required this.launch,
     required this.match,
     required this.matchState,
-    this._lastRoundScore,
-  });
+    TrickScoreResult? lastRoundScore,
+  }) : _lastRoundScore = lastRoundScore;
 
   final TrickTakingGameLaunch launch;
   final AuthoritativeGameSession<
@@ -221,7 +221,7 @@ final class TrickTakingHostRuntime {
       launch: launch,
       match: match,
       matchState: matchState,
-      _lastRoundScore: lastScore,
+      lastRoundScore: lastScore,
     );
   }
 
