@@ -332,7 +332,7 @@ class _TrickTakingHostSetupScreenState
               data: data,
               heartsMode: widget.launch.info.id == 'hearts',
             ),
-            if (_matchState == null)
+            if (_roundScore == null)
               Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: Text(
