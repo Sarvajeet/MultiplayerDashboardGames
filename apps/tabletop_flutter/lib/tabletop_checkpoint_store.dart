@@ -1,16 +1,7 @@
+import 'tabletop_checkpoint_protection.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-
-/// Platform-backed authenticated encryption boundary for host checkpoints.
-///
-/// Implement this with an AEAD cipher such as AES-256-GCM and keep its key in
-/// the platform's secure key store. Never implement this with a hard-coded key
-/// or a reversible obfuscation function.
-abstract interface class TabletopCheckpointProtector {
-  Future<Uint8List> seal(Uint8List plaintext);
-  Future<Uint8List> open(Uint8List ciphertext);
-}
 
 /// Atomically stores encrypted, JSON-serialisable host checkpoints in a file.
 ///
