@@ -35,6 +35,7 @@ final class TrickTakingHostRuntime {
     required this.launch,
     required this.match,
     required this.matchState,
+    this._lastRoundScore,
   });
 
   final TrickTakingGameLaunch launch;
@@ -59,6 +60,177 @@ final class TrickTakingHostRuntime {
   TrickScoreResult? get lastRoundScore => _lastRoundScore;
 
   List<TrickTakingSeatInvite>? _seatInvites;
+
+  /// Creates a complete, JSON-compatible checkpoint for this hosted match.
+  ///
+  /// The snapshot contains private hands and unused invite secrets. Persist it
+  /// only after encrypting it with a key held outside the checkpoint file.
+  Map<String, Object?> createCheckpoint() => session.createSnapshot(
+        encodeState: TrickTakingCheckpointCodec.encodeState,
+        metadata: {
+          'schema': 'tabletop.trick-taking-host',
+          'version': 1,
+          'titleId': launch.info.id,
+          'matchState': TrickTakingCheckpointCodec.encodeMatchState(matchState),
+          'lastRoundScore': _lastRoundScore == null
+              ? null
+              : TrickTakingCheckpointCodec.encodeScoreResult(_lastRoundScore!),
+          'pairingAuthority': host.pairingAuthority.exportSnapshot(),
+          'certificateSha256': certificateSha256,
+          'hostUri': hostUri.toString(),
+        },
+      );
+
+  /// Rebinds a host from a decrypted checkpoint.
+  ///
+  /// The caller supplies the same TLS certificate/key, advertised address and
+  /// port. Reusing the endpoint and certificate lets already paired phones
+  /// reconnect with their previous rotating resume tokens.
+  static Future<TrickTakingHostRuntime> restoreFromCheckpoint({
+    required TrickTakingGameLaunch launch,
+    required Map<String, Object?> snapshot,
+    required SecurityContext securityContext,
+    required String certificateSha256,
+    required String advertisedHost,
+    required int nowEpochMs,
+    InternetAddress? bindAddress,
+    int port = 0,
+    String path = '/ws',
+  }) async {
+    final rawMetadata = snapshot['metadata'];
+    if (rawMetadata is! Map) {
+      throw const FormatException('Trick-taking host checkpoint metadata is missing.');
+    }
+    final metadata = Map<String, Object?>.from(rawMetadata);
+    if (metadata['schema'] != 'tabletop.trick-taking-host' ||
+        metadata['version'] != 1 ||
+        metadata['titleId'] != launch.info.id) {
+      throw ArgumentError('Checkpoint does not belong to the selected title.');
+    }
+    final fingerprint =
+        TabletopHostSecurity.normalizeFingerprint(certificateSha256);
+    final savedFingerprint = TabletopHostSecurity.normalizeFingerprint(
+      _checkpointString(metadata['certificateSha256'], 'certificateSha256'),
+    );
+    if (fingerprint != savedFingerprint) {
+      throw StateError(
+        'Host recovery requires the same pinned TLS certificate fingerprint.',
+      );
+    }
+
+    final rawTable = snapshot['table'];
+    if (rawTable is! Map) {
+      throw const FormatException('Checkpoint table metadata is missing.');
+    }
+    final table = tableSessionFromSnapshot(
+      Map<String, Object?>.from(rawTable),
+    );
+    final seats = table.seats.map((seat) => seat.id).toList(growable: false);
+    final match = _createTitleMatch(launch, seats);
+    final rawMatch = metadata['matchState'];
+    if (rawMatch is! Map) {
+      throw const FormatException('Checkpoint match state is missing.');
+    }
+    final matchState = TrickTakingCheckpointCodec.decodeMatchState(
+      Map<String, Object?>.from(rawMatch),
+    );
+    if (matchState.seats.length != seats.length ||
+        matchState.seats.toSet().difference(seats.toSet()).isNotEmpty) {
+      throw ArgumentError('Checkpoint match seats do not match the table.');
+    }
+
+    TrickScoreResult? lastScore;
+    final rawScore = metadata['lastRoundScore'];
+    if (rawScore != null) {
+      if (rawScore is! Map) {
+        throw const FormatException('Checkpoint last-round score is invalid.');
+      }
+      lastScore = TrickTakingCheckpointCodec.decodeScoreResult(
+        Map<String, Object?>.from(rawScore),
+      );
+    }
+
+    final roundNumber = lastScore == null
+        ? matchState.roundsPlayed + 1
+        : matchState.roundsPlayed;
+    if (roundNumber < 1) {
+      throw const FormatException('Checkpoint round number is invalid.');
+    }
+    final roundDefinition = switch (launch.info.id) {
+      'call-break' => TrickTakingTitlePreset.callBreak().game,
+      'spades' => TrickTakingTitlePreset.spades().game,
+      'hearts' => TrickTakingTitlePreset.hearts(roundNumber: roundNumber).game,
+      _ => throw ArgumentError(
+          'No checkpoint recovery flow is configured for ${launch.info.id}.',
+        ),
+    };
+    final gameSession = AuthoritativeGameSession<
+        TrickTakingState,
+        TrickTakingAction,
+        TrickTakingPublicView,
+        TrickTakingPrivateView>.restoreFromSnapshot(
+      snapshot: snapshot,
+      definition: roundDefinition,
+      decodeState: TrickTakingCheckpointCodec.decodeState,
+    );
+
+    final rawPairing = metadata['pairingAuthority'];
+    if (rawPairing is! Map) {
+      throw const FormatException('Checkpoint pairing registry is missing.');
+    }
+    final pairingAuthority = PairingAuthority.restoreSnapshot(
+      snapshot: Map<String, Object?>.from(rawPairing),
+      nowEpochMs: nowEpochMs,
+    );
+    final protocolHost = await ProtocolTableHost.bind<
+        TrickTakingState,
+        TrickTakingAction,
+        TrickTakingPublicView,
+        TrickTakingPrivateView>(
+      session: gameSession,
+      encoder: const ProtocolViewEncoder<
+          TrickTakingPublicView,
+          TrickTakingPrivateView,
+          TrickTakingAction>(
+        publicView: TrickTakingWireCodec.encodePublicView,
+        privateView: TrickTakingWireCodec.encodePrivateView,
+        legalAction: TrickTakingWireCodec.encodeLegalAction,
+        stage: TrickTakingWireCodec.encodeStage,
+        event: TrickTakingWireCodec.encodeEvent,
+      ),
+      decodeAction: TrickTakingWireCodec.decodeAction,
+      nowEpochMs: () => DateTime.now().millisecondsSinceEpoch,
+      address: bindAddress ?? InternetAddress.anyIPv4,
+      port: port,
+      path: path,
+      securityContext: securityContext,
+      requireTls: true,
+      restoredPairingAuthority: pairingAuthority,
+    );
+
+    return TrickTakingHostRuntime._(
+      session: gameSession,
+      host: protocolHost,
+      hostUri: Uri(
+        scheme: 'wss',
+        host: advertisedHost,
+        port: protocolHost.port,
+        path: path,
+      ),
+      certificateSha256: fingerprint,
+      launch: launch,
+      match: match,
+      matchState: matchState,
+      _lastRoundScore: lastScore,
+    );
+  }
+
+  static String _checkpointString(Object? value, String field) {
+    if (value is! String || value.isEmpty) {
+      throw FormatException('Checkpoint $field must be a non-empty string.');
+    }
+    return value;
+  }
 
   static AuthoritativeGameSession<
       TrickTakingState,
