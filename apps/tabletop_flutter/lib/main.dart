@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:tt_protocol/tt_protocol.dart';
 import 'tabletop_controller_client.dart';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:tt_catalogue/tt_catalogue.dart';
+import 'package:tt_shedding/tt_shedding.dart';
 
 void main() => runApp(const TabletopApp());
 
@@ -351,7 +353,6 @@ class ControllerJoinScreen extends StatefulWidget {
   const ControllerJoinScreen({super.key, required this.launch, required this.players});
   final GameLaunch launch;
   final int players;
-
   @override
   State<ControllerJoinScreen> createState() => _ControllerJoinScreenState();
 }
@@ -365,6 +366,25 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
   String? _status;
   String? _error;
   bool _connecting = false;
+  bool _submitting = false;
+
+  Map<String, dynamic>? _view(List<int> bytes) {
+    if (bytes.isEmpty) return null;
+    try {
+      final value = jsonDecode(utf8.decode(bytes));
+      if (value is Map<String, dynamic> &&
+          value['schema'] == SheddingWireCodec.schema &&
+          value['version'] == SheddingWireCodec.schemaVersion) return value;
+    } catch (_) {}
+    return null;
+  }
+
+  List<SheddingAction> get _legalActions {
+    try {
+      return (_snapshot?.legalActions ?? const <List<int>>[])
+          .map(SheddingWireCodec.decodeAction).toList();
+    } catch (_) { return const []; }
+  }
 
   @override
   void dispose() {
@@ -379,111 +399,210 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
     setState(() { _connecting = true; _error = null; _status = 'Connecting to host…'; });
     try {
       final client = await TabletopControllerClient.connect(
-        hostUri: Uri.parse(_host.text.trim()),
-        invitePayload: _invite.text.trim(),
-      );
+        hostUri: Uri.parse(_host.text.trim()), invitePayload: _invite.text.trim());
       _client = client;
       _subscription = client.messages.listen((envelope) {
         if (!mounted) return;
-        final body = envelope.body;
         setState(() {
+          final body = envelope.body;
           if (body is Snapshot) {
             _snapshot = body;
             _status = 'Live · state version ${body.stateVersion}';
+            _submitting = false;
+            _error = null;
           } else if (body is EventBatch) {
-            _status = 'Update received · state version ${body.stateVersion}';
+            _status = 'Table updated · state version ${body.stateVersion}';
           } else if (body is ActionResult) {
-            _status = body.accepted ? 'Action accepted' : 'Action rejected: ${body.message}';
-          } else if (body is Notice) {
-            _status = body.localizationKey;
-          }
+            _status = body.accepted ? 'Move accepted' :
+                'Move rejected: ${body.message.isEmpty ? body.reasonCode : body.message}';
+            if (!body.accepted) _submitting = false;
+          } else if (body is Notice) { _status = body.localizationKey; }
         });
       }, onError: (Object error) {
-        if (mounted) setState(() => _error = error.toString());
+        if (mounted) setState(() { _error = error.toString(); _submitting = false; });
       }, onDone: () {
-        if (mounted) setState(() => _status = 'Connection closed');
+        if (mounted) setState(() { _status = 'Connection closed'; _submitting = false; });
       });
       if (!mounted) return;
-      setState(() {
-        _connecting = false;
-        _status = 'Paired · seat ${client.welcome.seatId}';
-      });
+      setState(() { _connecting = false; _status = 'Paired · seat ${client.welcome.seatId}'; });
     } catch (error) {
-      if (!mounted) return;
-      setState(() { _connecting = false; _error = error.toString(); _status = null; });
+      if (mounted) setState(() { _connecting = false; _error = error.toString(); _status = null; });
     }
   }
 
+  Future<void> _sendAction(SheddingAction action) async {
+    final client = _client;
+    final snapshot = _snapshot;
+    if (client == null || snapshot == null || _submitting) return;
+    setState(() { _submitting = true; _status = 'Sending move…'; });
+    try {
+      await client.submitAction(
+        baseVersion: snapshot.stateVersion,
+        encodedAction: SheddingWireCodec.encodeAction(action));
+    } catch (error) {
+      if (mounted) setState(() { _submitting = false; _error = error.toString(); });
+    }
+  }
+
+  Future<void> _playCard(Map<String, dynamic> card) async {
+    final id = card['id'];
+    if (id is! String) return;
+    CardColor? chosen;
+    if (['wild', 'wildDrawFour', 'wildNumber'].contains(card['kind'])) {
+      chosen = await showDialog<CardColor>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Choose the next colour'),
+          content: Wrap(spacing: 10, children: CardColor.values.map((color) =>
+            InkWell(onTap: () => Navigator.pop(context, color),
+              child: Container(width: 48, height: 48,
+                decoration: BoxDecoration(color: _sheddingColor(color.name), shape: BoxShape.circle))))
+            .toList()),
+        ));
+      if (chosen == null) return;
+    }
+    await _sendAction(PlaySheddingCard(id, chosenColor: chosen));
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Join a table')),
-    body: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: ListView(
-          padding: const EdgeInsets.all(22),
-          children: [
-            const Icon(Icons.phonelink_ring_rounded, size: 44, color: Color(0xFF176B55)),
-            const SizedBox(height: 12),
-            Text(widget.launch.info.name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 6),
-            const Text('Connect this phone to the host using the invite generated for your seat.', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF68716C))),
-            const SizedBox(height: 24),
-            TextField(
-              controller: _host,
-              autocorrect: false,
-              decoration: const InputDecoration(labelText: 'Host WebSocket address', hintText: 'wss://your-host.example/ws', border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _invite,
-              minLines: 3,
-              maxLines: 5,
-              autocorrect: false,
-              decoration: const InputDecoration(labelText: 'Invite QR payload', hintText: '{"ticketId":"…","secret":"…"}', border: OutlineInputBorder(), alignLabelWithHint: true),
-            ),
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: _connecting || _client != null ? null : _connect,
-              icon: _connecting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.link),
-              label: Text(_connecting ? 'Connecting…' : 'Connect securely'),
-            ),
-            if (_status != null) ...[
+  Widget build(BuildContext context) {
+    final pub = _snapshot == null ? null : _view(_snapshot!.publicView);
+    final priv = _snapshot == null ? null : _view(_snapshot!.privateView);
+    final isShedding = widget.launch is SheddingGameLaunch;
+    final actions = _legalActions;
+    final playable = actions.whereType<PlaySheddingCard>().map((a) => a.cardId).toSet();
+    final canDraw = actions.any((a) => a is DrawSheddingCard);
+    final canPass = actions.any((a) => a is PassSheddingTurn);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Join a table')),
+      body: Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: ListView(padding: const EdgeInsets.all(22), children: [
+          const Icon(Icons.phonelink_ring_rounded, size: 44, color: Color(0xFF176B55)),
+          const SizedBox(height: 12),
+          Text(widget.launch.info.name, textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 20),
+          TextField(controller: _host, autocorrect: false,
+            decoration: const InputDecoration(labelText: 'Host WebSocket address',
+              hintText: 'wss://your-host.example/ws', border: OutlineInputBorder())),
+          const SizedBox(height: 12),
+          TextField(controller: _invite, minLines: 3, maxLines: 5, autocorrect: false,
+            decoration: const InputDecoration(labelText: 'Invite QR payload',
+              hintText: '{"ticketId":"…","secret":"…"}', border: OutlineInputBorder())),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _connecting || _client != null ? null : _connect,
+            icon: _connecting ? const SizedBox(width: 18, height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.link),
+            label: Text(_connecting ? 'Connecting…' : 'Connect securely')),
+          if (_status != null) Padding(padding: const EdgeInsets.all(10),
+            child: Text(_status!, textAlign: TextAlign.center)),
+          if (_error != null) Text(_error!, style: const TextStyle(color: Color(0xFFB3261E))),
+          if (_snapshot != null) ...[
+            if (isShedding && pub != null && priv != null) ...[
+              _SheddingBoardView(data: pub),
               const SizedBox(height: 16),
-              Text(_status!, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
-            ],
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(_error!, style: const TextStyle(color: Color(0xFFB3261E))),
-            ],
-            if (_snapshot != null) ...[
-              const SizedBox(height: 20),
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(color: const Color(0xFFE8EEE8), borderRadius: BorderRadius.circular(18)),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('PRIVATE SEAT SNAPSHOT', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1, fontSize: 11)),
-                  const SizedBox(height: 10),
-                  Text('State version: ${_snapshot!.stateVersion}'),
-                  Text('Public view: ${_snapshot!.publicView.length} bytes'),
-                  Text('Private view: ${_snapshot!.privateView.length} bytes'),
-                  Text('Legal actions: ${_snapshot!.legalActions.length}'),
-                  const SizedBox(height: 8),
-                  const Text('The secure channel is live. Rendering cards and action controls requires the selected game family’s view codec.', style: TextStyle(fontSize: 12, height: 1.4)),
-                ]),
-              ),
-              OutlinedButton.icon(
-                onPressed: _client?.requestSnapshot,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Refresh seat snapshot'),
-              ),
-            ],
+              Text('YOUR HAND · ${(priv['hand'] as List? ?? const []).length} cards',
+                style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1)),
+              const SizedBox(height: 10),
+              Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 10,
+                children: (priv['hand'] as List? ?? const []).whereType<Map>().map((raw) {
+                  final card = Map<String, dynamic>.from(raw);
+                  final enabled = playable.contains(card['id']) && !_submitting;
+                  return _SheddingCardView(card: card, enabled: enabled,
+                    onTap: () => _playCard(card));
+                }).toList()),
+              const SizedBox(height: 16),
+              Wrap(alignment: WrapAlignment.center, spacing: 10, children: [
+                if (canDraw) FilledButton(
+                  onPressed: _submitting ? null : () => _sendAction(const DrawSheddingCard()),
+                  child: const Text('Draw card')),
+                if (canPass) OutlinedButton(
+                  onPressed: _submitting ? null : () => _sendAction(const PassSheddingTurn()),
+                  child: const Text('Pass turn')),
+              ]),
+              const SizedBox(height: 8),
+              Text(pub['currentSeat'] == priv['seat'] ? 'Your turn' :
+                'Waiting for ${pub['currentSeat']}', textAlign: TextAlign.center),
+            ] else
+              Text('State version ${_snapshot!.stateVersion} · ${_snapshot!.legalActions.length} legal actions\n'
+                'This game family renderer is not available yet.', textAlign: TextAlign.center),
+            OutlinedButton.icon(onPressed: _client?.requestSnapshot,
+              icon: const Icon(Icons.refresh), label: const Text('Refresh table')),
           ],
-        ),
-      ),
-    ),
-  );
+        ]),
+      )),
+    );
+  }
 }
+
+class _SheddingBoardView extends StatelessWidget {
+  const _SheddingBoardView({required this.data});
+  final Map<String, dynamic> data;
+  @override
+  Widget build(BuildContext context) {
+    final top = Map<String, dynamic>.from(data['topCard'] as Map);
+    final counts = Map<String, dynamic>.from(data['handCounts'] as Map);
+    return Container(padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: const Color(0xFFE8EEE8),
+        borderRadius: BorderRadius.circular(18)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('TABLE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1)),
+        const SizedBox(height: 12),
+        Row(children: [
+          _SheddingCardView(card: top, enabled: false, onTap: () {}),
+          const SizedBox(width: 14),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Active colour: ${data['activeColor']}',
+              style: TextStyle(color: _sheddingColor(data['activeColor'] as String?),
+                fontWeight: FontWeight.w800)),
+            Text('Turn: ${data['currentSeat']}'),
+            Text(data['direction'] == 1 ? 'Clockwise' : 'Reverse'),
+            if ((data['pendingDraw'] as int? ?? 0) > 0) Text('Pending draw: ${data['pendingDraw']}'),
+            if (data['winner'] != null) Text('Winner: ${data['winner']}'),
+          ])),
+        ]),
+        const Divider(height: 22),
+        Wrap(spacing: 8, children: counts.entries.map((e) =>
+          Chip(label: Text('${e.key}: ${e.value}'))).toList()),
+      ]));
+  }
+}
+
+class _SheddingCardView extends StatelessWidget {
+  const _SheddingCardView({required this.card, required this.enabled, required this.onTap});
+  final Map<String, dynamic> card;
+  final bool enabled;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final kind = card['kind'] as String? ?? '';
+    final label = card['number']?.toString() ?? switch (kind) {
+      'skip' => 'SKIP', 'reverse' => 'REV', 'drawTwo' => '+2',
+      'wild' => 'WILD', 'wildDrawFour' => '+4', 'wildNumber' => '8', _ => '?'
+    };
+    return InkWell(onTap: enabled ? onTap : null,
+      borderRadius: BorderRadius.circular(12),
+      child: Opacity(opacity: enabled ? 1 : 0.5,
+        child: Container(width: 66, height: 96, alignment: Alignment.center,
+          decoration: BoxDecoration(color: _sheddingColor(card['color'] as String?),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: enabled ? const Color(0xFF17221F) : Colors.white,
+              width: enabled ? 2.5 : 1.5),
+            boxShadow: const [BoxShadow(color: Color(0x22000000),
+              blurRadius: 5, offset: Offset(0, 2))]),
+          child: Text(label, textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)))));
+  }
+}
+
+Color _sheddingColor(String? name) => switch (name) {
+  'red' => const Color(0xFFC83C42), 'yellow' => const Color(0xFFE0B32C),
+  'green' => const Color(0xFF23845A), 'blue' => const Color(0xFF2874B9),
+  _ => const Color(0xFF343B40)
+};
 
 class _HeroTag extends StatelessWidget {
   const _HeroTag({required this.icon, required this.label});
