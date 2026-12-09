@@ -261,10 +261,9 @@ final class PairingAuthority {
 
   /// Exports resumable pairing records for an encrypted host checkpoint.
   ///
-  /// The snapshot contains outstanding invite secrets. Encrypt it before
-  /// writing to disk or sending it to another process. Raw client resume
-  /// tokens are never stored: only their SHA-256 lookup hashes are included.
-  /// In-flight challenges are intentionally omitted and must be re-issued.
+  /// Outstanding invite secrets are included, so encrypt this snapshot before
+  /// storing it. Raw resume tokens are never persisted; only SHA-256 hashes
+  /// are exported. In-flight challenges are intentionally discarded.
   Map<String, Object?> exportSnapshot() => {
         'schemaVersion': 1,
         'sessionId': sessionId,
@@ -272,30 +271,23 @@ final class PairingAuthority {
         'challengeLifetimeMs': challengeLifetimeMs,
         'inviteLifetimeMs': inviteLifetimeMs,
         'sessionTokenLifetimeMs': sessionTokenLifetimeMs,
-        'tickets': _tickets.entries
-            .map((entry) => <String, Object?>{
-                  'ticketId': entry.key,
-                  'secret': base64Url.encode(entry.value.secret)
-                      .replaceAll('=', ''),
-                  'playerId': entry.value.playerId,
-                  'seatId': entry.value.seatId,
-                  'expiresAtEpochMs': entry.value.expiresAtEpochMs,
-                })
-            .toList(growable: false),
-        'sessions': _sessions.entries
-            .map((entry) => <String, Object?>{
-                  'tokenHash': entry.key,
-                  'playerId': entry.value.playerId,
-                  'seatId': entry.value.seatId,
-                  'expiresAtEpochMs': entry.value.expiresAtEpochMs,
-                })
-            .toList(growable: false),
+        'tickets': _tickets.entries.map((entry) => <String, Object?>{
+              'ticketId': entry.key,
+              'secret': base64Url.encode(entry.value.secret).replaceAll('=', ''),
+              'playerId': entry.value.playerId,
+              'seatId': entry.value.seatId,
+              'expiresAtEpochMs': entry.value.expiresAtEpochMs,
+            }).toList(growable: false),
+        'sessions': _sessions.entries.map((entry) => <String, Object?>{
+              'tokenHash': entry.key,
+              'playerId': entry.value.playerId,
+              'seatId': entry.value.seatId,
+              'expiresAtEpochMs': entry.value.expiresAtEpochMs,
+            }).toList(growable: false),
       };
 
   /// Restores invite and resume-token records from an encrypted checkpoint.
-  ///
-  /// Challenges are not restored, so any handshake interrupted by a host
-  /// restart must obtain a fresh challenge. Expired tickets/tokens are pruned.
+  /// Existing handshakes must request a fresh challenge after host recovery.
   factory PairingAuthority.restoreSnapshot({
     required Map<String, Object?> snapshot,
     required int nowEpochMs,
@@ -317,14 +309,12 @@ final class PairingAuthority {
     if (rawTickets is! List || rawSessions is! List) {
       throw const FormatException('Pairing snapshot records must be lists.');
     }
-
     for (final raw in rawTickets) {
       final record = _snapshotRecord(raw, 'ticket');
       final ticketId = _snapshotString(record, 'ticketId');
       final secretText = _snapshotString(record, 'secret');
       final secret = base64Url.decode(base64Url.normalize(secretText));
-      if (secret.length != 32 ||
-          authority._tickets.containsKey(ticketId)) {
+      if (secret.length != 32 || authority._tickets.containsKey(ticketId)) {
         throw const FormatException('Invalid or duplicate pairing ticket.');
       }
       authority._tickets[ticketId] = _TicketRecord(
@@ -334,178 +324,17 @@ final class PairingAuthority {
         expiresAtEpochMs: _snapshotInt(record, 'expiresAtEpochMs'),
       );
     }
-
     for (final raw in rawSessions) {
       final record = _snapshotRecord(raw, 'session');
       final tokenHash = _snapshotString(record, 'tokenHash');
-      if (!RegExp(r'^[A-Za-z0-9_-]{43}    _sessions.remove(_tokenKey(token));
-  }
-
-  AuthenticatedSession _resume(
-    List<int> token, {
-    required int nowEpochMs,
-    required int stateVersion,
-  }) {
-    final key = _tokenKey(token);
-    final record = _sessions.remove(key);
-    if (record == null) {
-      throw const PairingException(PairingFailure.invalidSessionToken);
-    }
-    if (nowEpochMs >= record.expiresAtEpochMs) {
-      throw const PairingException(PairingFailure.sessionTokenExpired);
-    }
-    return _newAuthenticatedSession(
-      playerId: record.playerId,
-      seatId: record.seatId,
-      nowEpochMs: nowEpochMs,
-      stateVersion: stateVersion,
-    );
-  }
-
-  AuthenticatedSession _newAuthenticatedSession({
-    required String playerId,
-    required String seatId,
-    required int nowEpochMs,
-    required int stateVersion,
-  }) {
-    final token = _bytes(32);
-    _sessions[_tokenKey(token)] = _SessionRecord(
-      playerId: playerId,
-      seatId: seatId,
-      expiresAtEpochMs: nowEpochMs + sessionTokenLifetimeMs,
-    );
-    return AuthenticatedSession(
-      playerId: playerId,
-      seatId: seatId,
-      welcome: Welcome(
-        sessionId: sessionId,
-        seatId: seatId,
-        sessionToken: token,
-        stateVersion: stateVersion,
-      ),
-    );
-  }
-
-  void _validateProtocolRange(Hello hello) {
-    if (hello.minProtocolMajor > protocolMajor ||
-        hello.maxProtocolMajor < protocolMajor) {
-      throw const PairingException(PairingFailure.protocolMismatch);
-    }
-  }
-
-  List<int> _bytes(int length) {
-    final bytes = _randomBytes(length);
-    if (bytes.length != length) {
-      throw StateError('Secure random source returned the wrong number of bytes.');
-    }
-    return List<int>.unmodifiable(bytes);
-  }
-
-  String _newId(int length) {
-    String candidate;
-    do {
-      candidate = _id(_bytes(length));
-    } while (_tickets.containsKey(candidate) || _challenges.containsKey(candidate));
-    return candidate;
-  }
-
-  String _tokenKey(List<int> token) =>
-      base64Url.encode(sha256.convert(token).bytes).replaceAll('=', '');
-
-  void _removeExpired(int nowEpochMs) {
-    _tickets.removeWhere(
-      (_, ticket) => nowEpochMs >= ticket.expiresAtEpochMs,
-    );
-    _challenges.removeWhere(
-      (_, challenge) => nowEpochMs >= challenge.expiresAtEpochMs,
-    );
-    _sessions.removeWhere(
-      (_, session) => nowEpochMs >= session.expiresAtEpochMs,
-    );
-  }
-}
-
-final class _TicketRecord {
-  const _TicketRecord({
-    required this.secret,
-    required this.playerId,
-    required this.seatId,
-    required this.expiresAtEpochMs,
-  });
-
-  final List<int> secret;
-  final String playerId;
-  final String seatId;
-  final int expiresAtEpochMs;
-}
-
-final class _ChallengeRecord {
-  const _ChallengeRecord({
-    required this.challenge,
-    required this.expiresAtEpochMs,
-  });
-
-  final Challenge challenge;
-  final int expiresAtEpochMs;
-}
-
-final class _SessionRecord {
-  const _SessionRecord({
-    required this.playerId,
-    required this.seatId,
-    required this.expiresAtEpochMs,
-  });
-
-  final String playerId;
-  final String seatId;
-  final int expiresAtEpochMs;
-}
-
-Uint8List _secureRandomBytes(int length) {
-  final random = Random.secure();
-  return Uint8List.fromList(
-    List<int>.generate(length, (_) => random.nextInt(256)),
-  );
-}
-
-String _id(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
-
-List<int> _proofTranscript({
-  required Challenge challenge,
-  required String ticketId,
-  required int protocolMajor,
-}) {
-  final builder = BytesBuilder(copy: false)
-    ..add(utf8.encode('TABLETOP-PAIRING-V1'));
-  _addLengthPrefixed(builder, challenge.challengeId);
-  _addLengthPrefixed(builder, challenge.nonce);
-  _addLengthPrefixed(builder, utf8.encode(challenge.sessionId));
-  _addLengthPrefixed(builder, utf8.encode(ticketId));
-
-  final version = ByteData(4)..setUint32(0, protocolMajor);
-  builder.add(version.buffer.asUint8List());
-  return builder.takeBytes();
-}
-
-void _addLengthPrefixed(BytesBuilder builder, List<int> value) {
-  final length = ByteData(4)..setUint32(0, value.length);
-  builder
-    ..add(length.buffer.asUint8List())
-    ..add(value);
-}
-
-bool _constantTimeEquals(List<int> expected, List<int> actual) {
-  var difference = expected.length ^ actual.length;
-  final length = max(expected.length, actual.length);
-  for (var index = 0; index < length; index++) {
-    final left = index < expected.length ? expected[index] : 0;
-    final right = index < actual.length ? actual[index] : 0;
-    difference |= left ^ right;
-  }
-  return difference == 0;
-}
-).hasMatch(tokenHash) ||
-          authority._sessions.containsKey(tokenHash)) {
+      final validHash = tokenHash.length == 43 && tokenHash.codeUnits.every(
+        (unit) =>
+            (unit >= 65 && unit <= 90) ||
+            (unit >= 97 && unit <= 122) ||
+            (unit >= 48 && unit <= 57) ||
+            unit == 45 || unit == 95,
+      );
+      if (!validHash || authority._sessions.containsKey(tokenHash)) {
         throw const FormatException('Invalid or duplicate resume-token hash.');
       }
       authority._sessions[tokenHash] = _SessionRecord(
@@ -514,11 +343,9 @@ bool _constantTimeEquals(List<int> expected, List<int> actual) {
         expiresAtEpochMs: _snapshotInt(record, 'expiresAtEpochMs'),
       );
     }
-
     authority._removeExpired(nowEpochMs);
     return authority;
   }
-
   void revokeSessionToken(List<int> token) {
     _sessions.remove(_tokenKey(token));
   }
