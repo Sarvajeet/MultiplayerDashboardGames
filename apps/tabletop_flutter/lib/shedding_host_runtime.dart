@@ -92,7 +92,7 @@ final class SheddingHostRuntime {
         '${launch.info.maxPlayers} players.',
       );
     }
-    final hostPlayerId = 'player-1';
+    const hostPlayerId = 'player-1';
     final table = TableSession(
       id: sessionId ?? _newId(),
       gameId: launch.info.id,
@@ -152,7 +152,7 @@ final class SheddingHostRuntime {
     final protocolHost = await ProtocolTableHost.bind<
         SheddingState, SheddingAction, SheddingPublicView, SheddingPrivateView>(
       session: gameSession,
-      encoder: ProtocolViewEncoder<
+      encoder: const ProtocolViewEncoder<
           SheddingPublicView, SheddingPrivateView, SheddingAction>(
         publicView: SheddingWireCodec.encodePublicView,
         privateView: SheddingWireCodec.encodePrivateView,
