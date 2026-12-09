@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:path_provider/path_provider.dart';
+
 /// Atomically stores encrypted, JSON-serialisable host checkpoints in a file.
 ///
 /// The caller chooses an app-private directory and supplies the encryption
@@ -12,6 +14,29 @@ final class FileTabletopCheckpointStore {
     required this.directory,
     required this.protector,
   });
+
+  /// Creates a store using AES-256-GCM and the platform secure key store.
+  factory FileTabletopCheckpointStore.secure({
+    required Directory directory,
+  }) =>
+      FileTabletopCheckpointStore(
+        directory: directory,
+        protector: AesGcmCheckpointProtector(
+          keyStore: FlutterSecureTabletopKeyStore(),
+        ),
+      );
+
+  /// Creates a secure store under the app's private support directory.
+  static Future<FileTabletopCheckpointStore>
+      inApplicationSupportDirectory() async {
+    final supportDirectory = await getApplicationSupportDirectory();
+    final checkpointDirectory = Directory(
+      '${supportDirectory.path}${Platform.pathSeparator}tabletop-checkpoints',
+    );
+    return FileTabletopCheckpointStore.secure(
+      directory: checkpointDirectory,
+    );
+  }
 
   final Directory directory;
   final TabletopCheckpointProtector protector;
