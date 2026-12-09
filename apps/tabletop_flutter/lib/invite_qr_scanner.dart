@@ -1,8 +1,8 @@
 import 'dart:convert';
 
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
-// ignore: deprecated_member_use
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 /// Validated fields carried by a QR invite issued by a Tabletop host.
