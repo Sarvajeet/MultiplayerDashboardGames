@@ -5,7 +5,6 @@ import 'package:tabletop_flutter/main.dart';
 import 'package:tabletop_flutter/shedding_host_runtime.dart';
 import 'package:tt_catalogue/tt_catalogue.dart';
 import 'package:tt_engine/tt_engine.dart';
-import 'package:tt_shedding/tt_shedding.dart';
 
 void main() {
   test('host runtime creates a ready authoritative session from a launch', () {
