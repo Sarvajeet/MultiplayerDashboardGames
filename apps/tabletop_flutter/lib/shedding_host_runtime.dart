@@ -1,13 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
-
-import 'package:crypto/crypto.dart';
 import 'package:tt_catalogue/tt_catalogue.dart';
 import 'package:tt_engine/tt_engine.dart';
 import 'package:tt_protocol/tt_protocol.dart';
 import 'package:tt_shedding/tt_shedding.dart';
+
+import 'tabletop_host_security.dart';
 
 /// One-time QR invite for a seat at a hosted shedding-family table.
 final class SheddingSeatInvite {
@@ -49,29 +48,14 @@ final class SheddingHostRuntime {
   static SecurityContext securityContextFromPem({
     required String certificatePem,
     required String privateKeyPem,
-  }) {
-    if (!certificatePem.contains('BEGIN CERTIFICATE') ||
-        !privateKeyPem.contains('BEGIN')) {
-      throw const FormatException(
-        'Provide a PEM certificate and its matching private key.',
+  }) =>
+      TabletopHostSecurity.securityContextFromPem(
+        certificatePem: certificatePem,
+        privateKeyPem: privateKeyPem,
       );
-    }
-    return SecurityContext()
-      ..useCertificateChainBytes(Uint8List.fromList(utf8.encode(certificatePem)))
-      ..usePrivateKeyBytes(Uint8List.fromList(utf8.encode(privateKeyPem)));
-  }
 
-  static String certificateFingerprint(String certificatePem) {
-    final match = RegExp(
-      r'-----BEGIN CERTIFICATE-----([\s\S]+?)-----END CERTIFICATE-----',
-    ).firstMatch(certificatePem);
-    if (match == null) {
-      throw const FormatException('Certificate PEM block was not found.');
-    }
-    final encoded = match.group(1)!.replaceAll(RegExp(r'\s'), '');
-    final der = base64.decode(base64.normalize(encoded));
-    return sha256.convert(der).toString();
-  }
+  static String certificateFingerprint(String certificatePem) =>
+      TabletopHostSecurity.certificateFingerprint(certificatePem);
 
   /// Creates the deterministic session structure before any socket is bound.
   /// All selected seats are marked ready because this host starts a game
@@ -132,16 +116,8 @@ final class SheddingHostRuntime {
     String path = '/ws',
     int? seed,
   }) async {
-    final fingerprint = certificateSha256
-        .replaceAll(':', '')
-        .toLowerCase();
-    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(fingerprint)) {
-      throw ArgumentError.value(
-        certificateSha256,
-        'certificateSha256',
-        'Expected a SHA-256 certificate fingerprint.',
-      );
-    }
+    final fingerprint =
+        TabletopHostSecurity.normalizeFingerprint(certificateSha256);
     final now = DateTime.now().millisecondsSinceEpoch;
     final gameSession = createSession(
       launch: launch,
@@ -210,8 +186,3 @@ final class SheddingHostRuntime {
   Future<void> close() => host.close();
 }
 
-String _newId() {
-  final random = Random.secure();
-  final bytes = List<int>.generate(18, (_) => random.nextInt(256));
-  return base64Url.encode(bytes).replaceAll('=', '');
-}
