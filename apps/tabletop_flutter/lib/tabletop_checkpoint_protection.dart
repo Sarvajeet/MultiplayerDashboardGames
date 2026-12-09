@@ -54,6 +54,7 @@ final class AesGcmCheckpointProtector implements TabletopCheckpointProtector {
   ];
 
   final TabletopSecureKeyStore _keyStore;
+  final String keyName;
   final AesGcm _algorithm = AesGcm.with256bits();
   Future<SecretKey>? _secretKeyFuture;
 
