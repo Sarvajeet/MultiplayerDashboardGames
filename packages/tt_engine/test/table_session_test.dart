@@ -61,6 +61,17 @@ class _TinyGame implements GameDefinition<int, _Action, int, String> {
       state >= 2 ? Outcome(winners: const ['host-seat']) : null;
 }
 
+class _OtherTinyGame extends _TinyGame {
+  @override
+  GameInfo get info => const GameInfo(
+        id: 'other-tiny',
+        name: 'Other Tiny Test Game',
+        version: 1,
+        minPlayers: 2,
+        maxPlayers: 4,
+      );
+}
+
 TableSession _readyLobby() {
   var lobby = TableSession(
     id: 'table-1',
