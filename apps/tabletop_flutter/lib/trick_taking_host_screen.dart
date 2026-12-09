@@ -1,0 +1,621 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:tt_catalogue/tt_catalogue.dart';
+import 'package:tt_trick_taking/tt_trick_taking.dart';
+
+import 'tabletop_host_security.dart';
+import 'trick_taking_host_runtime.dart';
+
+/// TLS-first host setup, seat QR invites and public board for trick-taking.
+class TrickTakingHostSetupScreen extends StatefulWidget {
+  const TrickTakingHostSetupScreen({
+    super.key,
+    required this.launch,
+    required this.players,
+  });
+
+  final TrickTakingGameLaunch launch;
+  final int players;
+
+  @override
+  State<TrickTakingHostSetupScreen> createState() =>
+      _TrickTakingHostSetupScreenState();
+}
+
+class _TrickTakingHostSetupScreenState
+    extends State<TrickTakingHostSetupScreen> {
+  final _certificate = TextEditingController();
+  final _privateKey = TextEditingController();
+  TrickTakingHostRuntime? _runtime;
+  List<TrickTakingSeatInvite> _invites = const [];
+  Timer? _refreshTimer;
+  bool _starting = false;
+  String? _error;
+  TrickScoreResult? _roundScore;
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    _certificate.dispose();
+    _privateKey.dispose();
+    final runtime = _runtime;
+    if (runtime != null) unawaited(runtime.close());
+    super.dispose();
+  }
+
+  Future<void> _startHosting() async {
+    setState(() {
+      _starting = true;
+      _error = null;
+    });
+    try {
+      final certificatePem = _certificate.text.trim();
+      final privateKeyPem = _privateKey.text.trim();
+      final fingerprint =
+          TabletopHostSecurity.certificateFingerprint(certificatePem);
+      final securityContext = TabletopHostSecurity.securityContextFromPem(
+        certificatePem: certificatePem,
+        privateKeyPem: privateKeyPem,
+      );
+      final advertisedHost = await _discoverLanAddress();
+      final runtime = await TrickTakingHostRuntime.start(
+        launch: widget.launch,
+        playerCount: widget.players,
+        securityContext: securityContext,
+        certificateSha256: fingerprint,
+        advertisedHost: advertisedHost,
+      );
+      final invites = runtime.createSeatInvites();
+      if (!mounted) {
+        await runtime.close();
+        return;
+      }
+      setState(() {
+        _runtime = runtime;
+        _invites = invites;
+        _starting = false;
+      });
+      _refreshTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        setState(() {
+          if (runtime.session.state.isFinished && _roundScore == null) {
+            _roundScore = runtime.scoreCompletedRound();
+          }
+        });
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _starting = false;
+          _error = error.toString();
+        });
+      }
+    }
+  }
+
+  Future<String> _discoverLanAddress() async {
+    final interfaces = await NetworkInterface.list(
+      type: InternetAddressType.IPv4,
+      includeLoopback: false,
+    );
+    for (final interface in interfaces) {
+      for (final address in interface.addresses) {
+        if (address.type == InternetAddressType.IPv4 &&
+            !address.isLoopback &&
+            !address.isLinkLocal) {
+          return address.address;
+        }
+      }
+    }
+    throw StateError(
+      'No LAN IPv4 address found. Connect this device to the same Wi-Fi '
+      'network as the player phones and try again.',
+    );
+  }
+
+  Map<String, dynamic> _publicData() => Map<String, dynamic>.from(
+        jsonDecode(utf8.decode(
+          TrickTakingWireCodec.encodePublicView(_runtime!.session.publicView),
+        )) as Map,
+      );
+
+  Future<void> _copy(String value, String label) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$label copied')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final runtime = _runtime;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(runtime == null
+            ? 'Host ${widget.launch.info.name}'
+            : 'Live table'),
+        backgroundColor: const Color(0xFF172E28),
+        foregroundColor: Colors.white,
+      ),
+      body: runtime == null ? _buildCertificateSetup() : _buildLiveTable(runtime),
+    );
+  }
+
+  Widget _buildCertificateSetup() => Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView(
+            padding: const EdgeInsets.all(22),
+            children: [
+              const Icon(Icons.shield_outlined,
+                  size: 48, color: Color(0xFF176B55)),
+              const SizedBox(height: 12),
+              Text(
+                'Start an encrypted ${widget.launch.info.name} table',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    fontSize: 25, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${widget.players} seats · host and phones must be on the same Wi-Fi network',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Color(0xFF68716C)),
+              ),
+              const SizedBox(height: 22),
+              const Text('1. Create a local TLS certificate',
+                  style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              const Text(
+                'Run this on the device hosting the table. The QR invite pins '
+                'the certificate fingerprint, so a self-signed certificate is okay.',
+                style: TextStyle(height: 1.4),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE8EEE8),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const SelectableText(
+                  'openssl req -x509 -newkey rsa:2048 -keyout tabletop-host.key '
+                  '-out tabletop-host.crt -days 365 -nodes -subj "/CN=tabletop-host"',
+                  style: TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text('2. Paste the certificate PEM',
+                  style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _certificate,
+                minLines: 5,
+                maxLines: 7,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: const InputDecoration(
+                  hintText: '-----BEGIN CERTIFICATE-----',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text('3. Paste the matching private key PEM',
+                  style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _privateKey,
+                minLines: 5,
+                maxLines: 7,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: const InputDecoration(
+                  hintText: '-----BEGIN PRIVATE KEY-----',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                onPressed: _starting ? null : _startHosting,
+                icon: _starting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.wifi_tethering_rounded),
+                label: Text(_starting ? 'Starting host…' : 'Start secure table'),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!,
+                    style: const TextStyle(color: Color(0xFFB3261E))),
+              ],
+              const SizedBox(height: 10),
+              const Text(
+                'The private key is used only in memory to start this host. '
+                'It is not added to the QR invite or sent to player phones.',
+                style: TextStyle(fontSize: 12, color: Color(0xFF68716C)),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _buildLiveTable(TrickTakingHostRuntime runtime) {
+    final data = _publicData();
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1100),
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE8EEE8),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('SECURE HOST ADDRESS',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w900, letterSpacing: 1)),
+                  const SizedBox(height: 6),
+                  SelectableText(runtime.hostUri.toString(),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w700, fontSize: 16)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            _copy(runtime.hostUri.toString(), 'Host address'),
+                        icon: const Icon(Icons.copy),
+                        label: const Text('Copy address'),
+                      ),
+                      Chip(
+                        avatar: const Icon(Icons.lock, size: 16),
+                        label: Text(
+                            '${runtime.host.activeConnections} active connections'),
+                      ),
+                    ],
+                  ),
+                  const Text(
+                    'Phones must be on the same Wi-Fi. Each invite is one-use '
+                    'and expires after five minutes.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF52665B)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            _TrickTakingHostBoard(data: data),
+            if (_roundScore != null) ...[
+              const SizedBox(height: 12),
+              _RoundScorePanel(result: _roundScore!),
+            ],
+            const SizedBox(height: 22),
+            const Text('INVITE PLAYERS',
+                style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    fontSize: 18,
+                    letterSpacing: 0.5)),
+            const SizedBox(height: 6),
+            const Text('Scan the individual seat QR with each phone.',
+                style: TextStyle(color: Color(0xFF68716C))),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = constraints.maxWidth >= 740 ? 2 : 1;
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    mainAxisExtent: 290,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                  ),
+                  itemCount: _invites.length,
+                  itemBuilder: (context, index) => _TrickTakingSeatInviteCard(
+                    invite: _invites[index],
+                    onCopy: _copy,
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TrickTakingSeatInviteCard extends StatelessWidget {
+  const _TrickTakingSeatInviteCard({
+    required this.invite,
+    required this.onCopy,
+  });
+
+  final TrickTakingSeatInvite invite;
+  final Future<void> Function(String value, String label) onCopy;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              QrImageView(
+                data: invite.payload,
+                version: QrVersions.auto,
+                size: 178,
+                backgroundColor: Colors.white,
+                padding: const EdgeInsets.all(8),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(invite.seat.displayName,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w900, fontSize: 17)),
+                    const SizedBox(height: 4),
+                    Text(invite.seat.id,
+                        style: const TextStyle(
+                            fontSize: 12, color: Color(0xFF68716C))),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Open the phone controller and paste the scanned invite payload.',
+                      style: TextStyle(fontSize: 12, height: 1.35),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: () => onCopy(
+                        invite.payload,
+                        '${invite.seat.displayName} invite',
+                      ),
+                      icon: const Icon(Icons.copy, size: 16),
+                      label: const Text('Copy invite'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class _TrickTakingHostBoard extends StatelessWidget {
+  const _TrickTakingHostBoard({required this.data});
+
+  final Map<String, dynamic> data;
+
+  @override
+  Widget build(BuildContext context) {
+    final counts =
+        Map<String, dynamic>.from(data['handCounts'] as Map? ?? const {});
+    final tricks =
+        Map<String, dynamic>.from(data['tricksWon'] as Map? ?? const {});
+    final bids = Map<String, dynamic>.from(data['bids'] as Map? ?? const {});
+    final hearts =
+        Map<String, dynamic>.from(data['heartsCaptured'] as Map? ?? const {});
+    final current = (data['currentTrick'] as List? ?? const [])
+        .whereType<Map>()
+        .toList(growable: false);
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: const Color(0xFF172E28),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('LIVE PUBLIC BOARD',
+              style: TextStyle(
+                  color: Color(0xFFB7D5C5),
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1)),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _HostMetric(label: 'PHASE', value: '${data['phase']}'),
+              _HostMetric(
+                  label: 'TRICK',
+                  value: '${(data['trickNumber'] as int? ?? 0) + 1}'),
+              _HostMetric(label: 'TURN', value: '${data['currentSeat']}'),
+              _HostMetric(
+                  label: 'TRUMP',
+                  value: (data['trumpSuit'] as String? ?? 'none').toUpperCase()),
+            ],
+          ),
+          const SizedBox(height: 16),
+          const Text('CURRENT TRICK',
+              style: TextStyle(color: Color(0xFFB7D5C5), fontSize: 11)),
+          const SizedBox(height: 8),
+          if (current.isEmpty)
+            const Text('No cards played yet',
+                style: TextStyle(color: Colors.white70))
+          else
+            Wrap(
+              spacing: 12,
+              children: current.map((raw) {
+                final play = Map<String, dynamic>.from(raw);
+                final card = Map<String, dynamic>.from(play['card'] as Map);
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _HostTrickCard(card: card),
+                    const SizedBox(height: 3),
+                    Text('${play['seat']}',
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 11)),
+                  ],
+                );
+              }).toList(growable: false),
+            ),
+          const Divider(color: Color(0xFF456B59), height: 24),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: counts.entries.map((entry) {
+              final isHearts = widgetGameIdIsHearts(data);
+              final score = isHearts
+                  ? hearts[entry.key] ?? 0
+                  : tricks[entry.key] ?? 0;
+              final bid = bids[entry.key];
+              return Chip(
+                backgroundColor: const Color(0xFF29483D),
+                label: Text(
+                  '${entry.key} · ${entry.value} cards · $score'
+                  '${bid == null ? '' : ' · bid $bid'}',
+                  style: const TextStyle(color: Colors.white),
+                ),
+              );
+            }).toList(growable: false),
+          ),
+          if ((data['winners'] as List? ?? const []).isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                'Winner: ${(data['winners'] as List).join(', ')}',
+                style: const TextStyle(
+                    color: Color(0xFFB7D5C5), fontWeight: FontWeight.w900),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// The round board can infer Hearts from its public penalty metadata. Hearts
+// is the only preset that exposes a Queen of Spades capture field and captures
+// hearts during tricks.
+bool widgetGameIdIsHearts(Map<String, dynamic> data) =>
+    data['queenOfSpadesCapturedBy'] != null ||
+    (data['phase'] == TrickTakingPhase.passing.name);
+
+class _HostMetric extends StatelessWidget {
+  const _HostMetric({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: const Color(0xFF29483D),
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label,
+                style: const TextStyle(
+                    color: Color(0xFFB7D5C5),
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800)),
+            Text(value,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800)),
+          ],
+        ),
+      );
+}
+
+class _HostTrickCard extends StatelessWidget {
+  const _HostTrickCard({required this.card});
+
+  final Map<String, dynamic> card;
+
+  @override
+  Widget build(BuildContext context) {
+    final suit = card['suit'] as String? ?? 'clubs';
+    final red = suit == 'hearts' || suit == 'diamonds';
+    final glyph = switch (suit) {
+      'hearts' => '♥',
+      'diamonds' => '♦',
+      'spades' => '♠',
+      _ => '♣',
+    };
+    final rank = switch (card['rank'] as String?) {
+      'jack' => 'J',
+      'queen' => 'Q',
+      'king' => 'K',
+      'ace' => 'A',
+      'ten' => '10',
+      _ => '${card['rankValue']}',
+    };
+    final color = red ? const Color(0xFFBD3541) : const Color(0xFF24312B);
+    return Container(
+      width: 58,
+      height: 82,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(rank,
+              style: TextStyle(
+                  color: color, fontWeight: FontWeight.w900, fontSize: 16)),
+          Text(glyph, style: TextStyle(color: color, fontSize: 27)),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoundScorePanel extends StatelessWidget {
+  const _RoundScorePanel({required this.result});
+
+  final TrickScoreResult result;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE8EEE8),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(result.description,
+                style: const TextStyle(fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: result.scores.entries
+                  .map((entry) => Chip(
+                        label: Text('${entry.key}: ${entry.value}'),
+                      ))
+                  .toList(growable: false),
+            ),
+          ],
+        ),
+      );
+}
