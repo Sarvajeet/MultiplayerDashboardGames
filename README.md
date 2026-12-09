@@ -28,11 +28,11 @@ The `shared-game-engine` branch now contains:
 Both game families use the same host/session/protocol infrastructure.
 
 - **Shedding:** Colour Clash and Eight Switch use one shedding engine. The phone controller renders the private hand, legal plays, wild-colour selection, draw and pass actions.
-- **Trick-taking:** Call Break, Spades and Hearts use one trick-taking engine. The phone controller supports bidding, Hearts passing, follow-suit card play and the live trick. The host displays the public table and applies the configured scoring strategy when the round finishes.
+- **Trick-taking:** Call Break, Spades and Hearts use one trick-taking engine. The phone controller supports bidding, Hearts passing, follow-suit card play and the live trick. The host displays the public table, carries cumulative scores between rounds, preserves Spades bags, rotates Hearts passing, and ends the match at the title's round/score limit.
 - **Hosting:** The lobby's table-display route starts an authoritative session, binds a TLS-first WebSocket host, issues a one-time invite for each seat and shows a live public board.
 - **Pairing:** Each invite contains the host address and the SHA-256 fingerprint of its TLS certificate. The phone verifies the certificate against the invite before the Challenge/Hello/Welcome HMAC pairing handshake. A seat invite is single-use and expires after five minutes.
 
-This is a working implementation slice, not a production-ready service. The current host is designed for devices on the same local Wi-Fi network. The host registry and pairing credentials are in-memory; cloud relay, durable reconnect/session persistence, automated certificate provisioning and full multi-round match hosting are not yet wired into the Flutter app. Cross-device testing on a real TV/tablet and phones is still required.
+This is a working implementation slice, not a production-ready service. The current host is designed for devices on the same local Wi-Fi network. The host registry and pairing credentials are in-memory; cloud relay, durable reconnect/session persistence and automated certificate provisioning remain future work. Call Break, Spades and Hearts now carry cumulative match scores across rounds inside one hosted table; Spades bags persist and Hearts passing rotates by round. Cross-device testing on a real TV/tablet and phones is still required.
 
 ## Secure local host setup
 
@@ -154,7 +154,7 @@ cryptographic random-number generator.
 1. Continue hardening the shared contracts, session lifecycle and privacy model.
 2. Test secure host/controller pairing across real devices on a local network.
 3. Improve the host invite refresh, reconnect and seat-recovery experience.
-4. Wire multi-round scoring and match progression into long-lived trick-taking sessions.
+4. Test multi-round match progression and score persistence across reconnects on real devices.
 5. Add shared party/clue mechanics and build original party titles on those engines.
 6. Add a game-agnostic cloud relay and durable reconnect/session-token storage.
 7. Expand the catalogue with new configurations before introducing new family
