@@ -13,6 +13,8 @@ dependencies:
     path: ../../packages/tt_protocol
   tt_transport:
     path: ../../packages/tt_transport
+  tt_shedding:
+    path: ../../packages/tt_shedding
 dev_dependencies:
   flutter_test:
     sdk: flutter
