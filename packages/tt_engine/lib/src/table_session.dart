@@ -343,7 +343,7 @@ final class AuthoritativeGameSession<S, A, PV, IV> {
   }
 
   TableSession table;
-  final GameDefinition<S, A, PV, IV> definition;
+  GameDefinition<S, A, PV, IV> definition;
   S state;
   final GameRng _rng;
 
@@ -367,6 +367,35 @@ final class AuthoritativeGameSession<S, A, PV, IV> {
       throw ArgumentError('Unknown seat: $seatId');
     }
     return definition.privateView(state, seatId);
+  }
+
+  /// Restarts a finished round without replacing the session object.
+  ///
+  /// The protocol hub and authenticated peers retain their references to this
+  /// session. The state version increments and all future snapshots use the
+  /// new definition and freshly dealt state.
+  void startNextRound({
+    required String playerId,
+    required GameDefinition<S, A, PV, IV> nextDefinition,
+    required int nowEpochMs,
+  }) {
+    if (nextDefinition.info.id != table.gameId) {
+      throw ArgumentError('The next round must use the same game title.');
+    }
+    final nextTable = table.restartGame(
+      playerId: playerId,
+      minPlayers: nextDefinition.info.minPlayers,
+      maxPlayers: nextDefinition.info.maxPlayers,
+      nowEpochMs: nowEpochMs,
+    );
+    final nextState = nextDefinition.setup(
+      nextTable.config,
+      nextTable.seats.map((seat) => seat.id).toList(growable: false),
+      _rng.split(),
+    );
+    table = nextTable;
+    definition = nextDefinition;
+    state = nextState;
   }
 
   GameActionReceipt submitAction({
