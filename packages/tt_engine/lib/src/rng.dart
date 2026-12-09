@@ -19,6 +19,28 @@ final class SeededRng implements GameRng {
     if (_state == 0) _state = 0x6d2b79f5;
   }
 
+  SeededRng._fromState(this._state);
+
+  /// Restores the exact generator position from a versioned checkpoint.
+  factory SeededRng.fromSnapshot(Map<String, Object?> snapshot) {
+    if (snapshot['schemaVersion'] != 1 ||
+        snapshot['algorithm'] != 'xorshift32') {
+      throw const FormatException('Unsupported random generator snapshot.');
+    }
+    final state = snapshot['state'];
+    if (state is! int || state <= 0 || state > 0xffffffff) {
+      throw const FormatException('Invalid xorshift32 state.');
+    }
+    return SeededRng._fromState(state);
+  }
+
+  /// JSON-compatible checkpoint. This is deterministic state, not a secret.
+  Map<String, Object?> toSnapshot() => {
+        'schemaVersion': 1,
+        'algorithm': 'xorshift32',
+        'state': _state,
+      };
+
   int _state;
 
   int _nextUint32() {
