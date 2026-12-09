@@ -47,7 +47,7 @@ The host device and player phones must be on the same Wi-Fi network.
 2. In the Tabletop lobby, choose a title, set the player count and open the table display.
 3. Paste the contents of `tabletop-host.crt` and `tabletop-host.key` into the host setup screen, then start the secure table.
 4. Give each player the QR invite for their own seat. Each invite contains a one-use pairing credential and the certificate fingerprint; the private key is never included in the invite.
-5. On each phone, open the controller screen and paste the QR text into the invite field. The current Flutter app does not yet include an in-app QR camera scanner, so use the phone camera/QR reader to copy the QR text. The host address is read from the invite automatically.
+5. On each phone, open the controller screen and tap **Scan seat QR**. The scanner validates the ticket, secure host URL and TLS certificate fingerprint, then fills the connection form. Manual payload paste remains available for testing.
 
 Treat invite QR codes as credentials. Do not post them publicly or include them in logs. A fresh invite set is created when the host screen is restarted.
 
@@ -153,7 +153,7 @@ cryptographic random-number generator.
 
 1. Continue hardening the shared contracts, session lifecycle and privacy model.
 2. Test secure host/controller pairing across real devices on a local network.
-3. Add an in-app QR scanner and improve the host invite/reconnect experience.
+3. Improve the host invite refresh, reconnect and seat-recovery experience.
 4. Wire multi-round scoring and match progression into long-lived trick-taking sessions.
 5. Add shared party/clue mechanics and build original party titles on those engines.
 6. Add a game-agnostic cloud relay and durable reconnect/session-token storage.
