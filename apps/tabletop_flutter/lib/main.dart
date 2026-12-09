@@ -374,7 +374,9 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
       final value = jsonDecode(utf8.decode(bytes));
       if (value is Map<String, dynamic> &&
           value['schema'] == SheddingWireCodec.schema &&
-          value['version'] == SheddingWireCodec.schemaVersion) return value;
+          value['version'] == SheddingWireCodec.schemaVersion) {
+        return value;
+      }
     } catch (_) {}
     return null;
   }
