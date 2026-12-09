@@ -98,7 +98,7 @@ class _MultiplayerGame implements GameDefinition<int, _Action, int, String> {
 
   @override
   Outcome? outcome(int state) => state >= 1
-      ? const Outcome(winners: ['seat-a'])
+      ? Outcome(winners: ['seat-a'])
       : null;
 }
 
