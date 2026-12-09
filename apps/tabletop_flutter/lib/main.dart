@@ -4,6 +4,7 @@ import 'package:tt_protocol/tt_protocol.dart';
 import 'tabletop_controller_client.dart';
 import 'shedding_host_screen.dart';
 import 'trick_taking_host_screen.dart';
+import 'invite_qr_scanner.dart';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -427,21 +428,32 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
     super.dispose();
   }
 
+  Future<void> _scanInvite() async {
+    final scanned = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const InviteQrScannerScreen()),
+    );
+    if (scanned == null || !mounted) return;
+    try {
+      final invite = TabletopInviteQrPayload.parse(scanned);
+      setState(() {
+        _invite.text = scanned;
+        _host.text = invite.hostUri.toString();
+        _status = 'Invite loaded · ready to connect';
+        _error = null;
+      });
+    } on FormatException catch (error) {
+      setState(() => _error = error.message);
+    }
+  }
+
   Future<void> _connect() async {
     setState(() { _connecting = true; _error = null; _status = 'Connecting to host…'; });
     try {
       final invitePayload = _invite.text.trim();
       final enteredHost = _host.text.trim();
-      final inviteData = jsonDecode(invitePayload);
-      final inviteHost =
-          inviteData is Map<String, dynamic> ? inviteData['hostUri'] : null;
-      final hostUri = enteredHost.isNotEmpty
-          ? Uri.parse(enteredHost)
-          : inviteHost is String
-              ? Uri.parse(inviteHost)
-              : throw const FormatException(
-                  'Enter the host address or paste an invite that includes it.',
-                );
+      final invite = TabletopInviteQrPayload.parse(invitePayload);
+      final hostUri =
+          enteredHost.isNotEmpty ? Uri.parse(enteredHost) : invite.hostUri;
       final client = await TabletopControllerClient.connect(
         hostUri: hostUri,
         invitePayload: invitePayload,
@@ -588,7 +600,13 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
           const SizedBox(height: 12),
           TextField(controller: _invite, minLines: 3, maxLines: 5, autocorrect: false,
             decoration: const InputDecoration(labelText: 'Invite QR payload',
-              hintText: '{"ticketId":"…","secret":"…"}', border: OutlineInputBorder())),
+              hintText: 'Scan the seat QR or paste its payload', border: OutlineInputBorder())),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _connecting ? null : _scanInvite,
+            icon: const Icon(Icons.qr_code_scanner),
+            label: const Text('Scan seat QR'),
+          ),
           const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: _connecting || _client != null ? null : _connect,
