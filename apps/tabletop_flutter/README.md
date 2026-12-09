@@ -61,6 +61,12 @@ The Flutter project includes an in-app camera scanner. Android camera
 permission is handled by the scanner plugin. An iOS build also needs the camera
 usage description in the native Info.plist.
 
-The host and pairing registry are currently in-memory and local-network
-oriented. Cloud relay, durable session recovery and persistent reconnect-token
-storage remain future work.
+The host remains local-network oriented. The Dart core now exposes versioned
+table/game checkpoint restore, seeded-RNG restore and pairing-registry
+export/import. `ProtocolTableHost` accepts a restored pairing registry so valid
+phone resume tokens can survive a host rebind. The Flutter app does not yet
+persist encrypted checkpoints or restore them automatically at launch; title
+state/match codecs and secure device storage still need to be wired in. Pairing
+checkpoints include unused invite secrets and must be encrypted at rest. Any
+handshake challenge in progress is invalidated by restore. Cloud relay remains
+future work.
