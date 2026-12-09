@@ -84,6 +84,7 @@ class TrickTakingControllerView extends StatelessWidget {
       children: [
         _TrickTakingBoard(
           publicView: publicView,
+          heartsMode: heartsMode,
           currentTrick: boardTrick,
           handCounts: handCounts,
           tricksWon: tricksWon,
@@ -191,6 +192,7 @@ class TrickTakingControllerView extends StatelessWidget {
 class _TrickTakingBoard extends StatelessWidget {
   const _TrickTakingBoard({
     required this.publicView,
+    required this.heartsMode,
     required this.currentTrick,
     required this.handCounts,
     required this.tricksWon,
@@ -199,6 +201,7 @@ class _TrickTakingBoard extends StatelessWidget {
   });
 
   final Map<String, dynamic> publicView;
+  final bool heartsMode;
   final List<Map<String, dynamic>> currentTrick;
   final Map<String, dynamic> handCounts;
   final Map<String, dynamic> tricksWon;
