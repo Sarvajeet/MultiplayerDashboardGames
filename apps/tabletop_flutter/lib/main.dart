@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:tt_protocol/tt_protocol.dart';
 import 'tabletop_controller_client.dart';
 import 'shedding_host_screen.dart';
+import 'trick_taking_host_screen.dart';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -296,6 +297,12 @@ class _LobbyScreenState extends State<LobbyScreen> {
         builder: (_) {
           if (board && launch is SheddingGameLaunch) {
             return SheddingHostSetupScreen(
+              launch: launch,
+              players: _players,
+            );
+          }
+          if (board && launch is TrickTakingGameLaunch) {
+            return TrickTakingHostSetupScreen(
               launch: launch,
               players: _players,
             );
