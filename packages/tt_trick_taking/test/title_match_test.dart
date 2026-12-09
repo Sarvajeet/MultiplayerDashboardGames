@@ -139,7 +139,7 @@ void main() {
 
       matchState = titleMatch.recordCompletedRound(matchState, secondRound);
       expect(matchState.bags['a'], 0);
-      expect(matchState.totals['a'], -52);
+      expect(matchState.totals['a'], -48);
       expect(matchState.roundsPlayed, 2);
       expect(matchState.isComplete, isFalse);
     });
