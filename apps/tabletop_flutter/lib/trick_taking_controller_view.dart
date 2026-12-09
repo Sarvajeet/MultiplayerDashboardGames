@@ -8,6 +8,7 @@ class TrickTakingControllerView extends StatelessWidget {
     super.key,
     required this.publicView,
     required this.privateView,
+    required this.heartsMode,
     required this.legalActions,
     required this.selectedPassCardIds,
     required this.submitting,
@@ -19,6 +20,7 @@ class TrickTakingControllerView extends StatelessWidget {
 
   final Map<String, dynamic> publicView;
   final Map<String, dynamic> privateView;
+  final bool heartsMode;
   final List<TrickTakingAction> legalActions;
   final Set<String> selectedPassCardIds;
   final bool submitting;
@@ -207,7 +209,7 @@ class _TrickTakingBoard extends StatelessWidget {
   Widget build(BuildContext context) {
     final phase = publicView['phase'] as String? ?? 'playing';
     final trump = publicView['trumpSuit'] as String?;
-    final hearts = heartsCaptured.isNotEmpty;
+    final hearts = heartsMode;
     final winners = (publicView['winners'] as List? ?? const []);
     return Container(
       padding: const EdgeInsets.all(18),
