@@ -62,7 +62,7 @@ final class SheddingHostRuntime {
 
   static String certificateFingerprint(String certificatePem) {
     final match = RegExp(
-      r'-----BEGIN CERTIFICATE-----([\\s\\S]+?)-----END CERTIFICATE-----',
+      r'-----BEGIN CERTIFICATE-----([\s\S]+?)-----END CERTIFICATE-----',
     ).firstMatch(certificatePem);
     if (match == null) {
       throw const FormatException('Certificate PEM block was not found.');
