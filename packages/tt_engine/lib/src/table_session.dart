@@ -1,6 +1,7 @@
 import 'game_contract.dart';
 import 'models.dart';
 import 'rng.dart';
+import 'table_session_snapshot.dart';
 
 enum TableSessionStatus { lobby, playing, finished, closed }
 
@@ -346,6 +347,74 @@ final class AuthoritativeGameSession<S, A, PV, IV> {
   GameDefinition<S, A, PV, IV> definition;
   S state;
   final GameRng _rng;
+
+  /// Restores a session from a versioned checkpoint and a game-specific
+  /// state decoder. The game id and definition version must match exactly.
+  factory AuthoritativeGameSession.restoreFromSnapshot({
+    required Map<String, Object?> snapshot,
+    required GameDefinition<S, A, PV, IV> definition,
+    required S Function(Map<String, Object?> state) decodeState,
+  }) {
+    if (snapshot['schemaVersion'] != 1) {
+      throw const FormatException('Unsupported game-session snapshot version.');
+    }
+    final rawTable = snapshot['table'];
+    final rawGame = snapshot['game'];
+    final rawRng = snapshot['rng'];
+    final rawState = snapshot['state'];
+    if (rawTable is! Map || rawGame is! Map ||
+        rawRng is! Map || rawState is! Map) {
+      throw const FormatException('Game-session snapshot is incomplete.');
+    }
+    final tableSnapshot = Map<String, Object?>.from(rawTable);
+    final gameSnapshot = Map<String, Object?>.from(rawGame);
+    final rngSnapshot = Map<String, Object?>.from(rawRng);
+    final stateSnapshot = Map<String, Object?>.from(rawState);
+    if (gameSnapshot['id'] != definition.info.id ||
+        gameSnapshot['version'] != definition.info.version) {
+      throw ArgumentError('Snapshot game definition does not match this build.');
+    }
+    final table = tableSessionFromSnapshot(tableSnapshot);
+    if (table.gameId != definition.info.id ||
+        (table.status != TableSessionStatus.playing &&
+            table.status != TableSessionStatus.finished)) {
+      throw StateError('Only an active or finished game can be restored.');
+    }
+    return AuthoritativeGameSession<S, A, PV, IV>._(
+      table: table,
+      definition: definition,
+      state: decodeState(stateSnapshot),
+      rng: SeededRng.fromSnapshot(rngSnapshot),
+    );
+  }
+
+  /// Captures table metadata, game-specific state and the exact RNG position.
+  ///
+  /// [metadata] is an optional host-owned JSON object for match-level data
+  /// such as cumulative scores. Callers must encrypt checkpoints at rest
+  /// because the encoded game state can contain private hands.
+  Map<String, Object?> createSnapshot({
+    required Map<String, Object?> Function(S state) encodeState,
+    Map<String, Object?> metadata = const {},
+  }) {
+    final rng = _rng;
+    if (rng is! SeededRng) {
+      throw UnsupportedError(
+        'This random source does not support restorable checkpoints.',
+      );
+    }
+    return {
+      'schemaVersion': 1,
+      'table': table.toSnapshot(),
+      'game': {
+        'id': definition.info.id,
+        'version': definition.info.version,
+      },
+      'rng': rng.toSnapshot(),
+      'state': encodeState(state),
+      'metadata': metadata,
+    };
+  }
 
   int get stateVersion => table.version;
   TableSessionStatus get status => table.status;
