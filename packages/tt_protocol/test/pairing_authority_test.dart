@@ -301,5 +301,79 @@ void main() {
         throwsArgumentError,
       );
     });
+
+    test('restores tickets and hashed resume records but drops challenges', () {
+      final authority = _authority();
+      final firstInvite = authority.createInvite(
+        playerId: 'player-a',
+        seatId: 'seat-a',
+        nowEpochMs: 100,
+      );
+      final firstChallenge = authority.issueChallenge(nowEpochMs: 101);
+      final authenticated = authority.authenticateHello(
+        hello: _pairingHello(firstInvite, firstChallenge),
+        nowEpochMs: 102,
+      );
+      final pendingInvite = authority.createInvite(
+        playerId: 'player-b',
+        seatId: 'seat-b',
+        nowEpochMs: 103,
+      );
+      final pendingChallenge = authority.issueChallenge(nowEpochMs: 103);
+      final snapshot = authority.exportSnapshot();
+
+      final encodedSnapshot = jsonEncode(snapshot);
+      expect(
+        encodedSnapshot,
+        isNot(contains(base64Url.encode(authenticated.welcome.sessionToken))),
+      );
+
+      var nextByte = 101;
+      final restored = PairingAuthority.restoreSnapshot(
+        snapshot: snapshot,
+        nowEpochMs: 104,
+        randomBytes: (length) =>
+            List<int>.generate(length, (_) => nextByte++ & 0xff),
+      );
+      expect(restored.activeSessionTokens, 1);
+      expect(restored.outstandingTickets, 1);
+      expect(restored.outstandingChallenges, 0);
+
+      final resumed = restored.authenticateHello(
+        hello: Hello(
+          clientVersion: '0.1.0',
+          minProtocolMajor: 1,
+          maxProtocolMajor: 1,
+          sessionToken: authenticated.welcome.sessionToken,
+        ),
+        nowEpochMs: 105,
+        stateVersion: 19,
+      );
+      expect(resumed.playerId, 'player-a');
+      expect(resumed.seatId, 'seat-a');
+      expect(resumed.welcome.stateVersion, 19);
+
+      expect(
+        () => restored.authenticateHello(
+          hello: _pairingHello(pendingInvite, pendingChallenge),
+          nowEpochMs: 106,
+        ),
+        throwsA(
+          isA<PairingException>().having(
+            (error) => error.failure,
+            'failure',
+            PairingFailure.invalidChallenge,
+          ),
+        ),
+      );
+
+      final freshChallenge = restored.issueChallenge(nowEpochMs: 107);
+      final paired = restored.authenticateHello(
+        hello: _pairingHello(pendingInvite, freshChallenge),
+        nowEpochMs: 108,
+      );
+      expect(paired.playerId, 'player-b');
+      expect(paired.seatId, 'seat-b');
+    });
   });
 }
