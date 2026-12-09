@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:tt_protocol/tt_protocol.dart';
-import 'tabletop_controller_client.dart';
+import 'tabletop_controller_client.dart';\nimport 'shedding_host_screen.dart';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -290,9 +290,18 @@ class _LobbyScreenState extends State<LobbyScreen> {
     try {
       final launch = _catalogue.createLaunch(gameId: entry.info.id, playerCount: _players);
       Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => board
-            ? BoardPreviewScreen(launch: launch, players: _players)
-            : ControllerJoinScreen(launch: launch, players: _players),
+        builder: (_) {
+          if (board && launch is SheddingGameLaunch) {
+            return SheddingHostSetupScreen(
+              launch: launch,
+              players: _players,
+            );
+          }
+          if (board) {
+            return BoardPreviewScreen(launch: launch, players: _players);
+          }
+          return ControllerJoinScreen(launch: launch, players: _players);
+        },
       ));
     } on ArgumentError catch (error) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message?.toString() ?? 'Unable to launch game')));
@@ -358,7 +367,7 @@ class ControllerJoinScreen extends StatefulWidget {
 }
 
 class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
-  final _host = TextEditingController(text: 'wss://');
+  final _host = TextEditingController();
   final _invite = TextEditingController();
   TabletopControllerClient? _client;
   StreamSubscription<Envelope>? _subscription;
@@ -400,8 +409,22 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
   Future<void> _connect() async {
     setState(() { _connecting = true; _error = null; _status = 'Connecting to host…'; });
     try {
+      final invitePayload = _invite.text.trim();
+      final enteredHost = _host.text.trim();
+      final inviteData = jsonDecode(invitePayload);
+      final inviteHost =
+          inviteData is Map<String, dynamic> ? inviteData['hostUri'] : null;
+      final hostUri = enteredHost.isNotEmpty
+          ? Uri.parse(enteredHost)
+          : inviteHost is String
+              ? Uri.parse(inviteHost)
+              : throw const FormatException(
+                  'Enter the host address or paste an invite that includes it.',
+                );
       final client = await TabletopControllerClient.connect(
-        hostUri: Uri.parse(_host.text.trim()), invitePayload: _invite.text.trim());
+        hostUri: hostUri,
+        invitePayload: invitePayload,
+      );
       _client = client;
       _subscription = client.messages.listen((envelope) {
         if (!mounted) return;
