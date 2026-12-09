@@ -78,7 +78,7 @@ final class SheddingHostRuntime {
     }
     const hostPlayerId = 'player-1';
     final table = TableSession(
-      id: sessionId ?? _newId(),
+      id: sessionId ?? TabletopHostSecurity.createSessionId(),
       gameId: launch.info.id,
       hostPlayerId: hostPlayerId,
       config: launch.config,
