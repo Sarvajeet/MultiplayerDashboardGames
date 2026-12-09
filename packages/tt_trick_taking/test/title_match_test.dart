@@ -97,6 +97,53 @@ void main() {
       );
     });
 
+
+    test('carries Spades bags between rounds and applies the ten-bag penalty', () {
+      final titleMatch = TrickTakingTitleMatch.spades(
+        seats: seats,
+        targetScore: 500,
+      );
+      var matchState = titleMatch.initialState;
+
+      final firstRound = TrickTakingState(
+        seats: seats,
+        hands: {for (final seat in seats) seat: const <TrickCard>[]},
+        currentTrick: const [],
+        currentPlayerIndex: 0,
+        trickLeaderIndex: 0,
+        tricksWon: const {'a': 4, 'b': 3, 'c': 3, 'd': 3},
+        trumpSuit: CardSuit.spades,
+        trickNumber: 13,
+        phase: TrickTakingPhase.finished,
+        bids: const {'a': 2, 'b': 3, 'c': 3, 'd': 3},
+        winners: const ['a'],
+      );
+
+      matchState = titleMatch.recordCompletedRound(matchState, firstRound);
+      expect(matchState.bags['a'], 2);
+      expect(matchState.roundsPlayed, 1);
+
+      final secondRound = TrickTakingState(
+        seats: seats,
+        hands: {for (final seat in seats) seat: const <TrickCard>[]},
+        currentTrick: const [],
+        currentPlayerIndex: 0,
+        trickLeaderIndex: 0,
+        tricksWon: const {'a': 12, 'b': 1, 'c': 0, 'd': 0},
+        trumpSuit: CardSuit.spades,
+        trickNumber: 13,
+        phase: TrickTakingPhase.finished,
+        bids: const {'a': 2, 'b': 1, 'c': 1, 'd': 1},
+        winners: const ['a'],
+      );
+
+      matchState = titleMatch.recordCompletedRound(matchState, secondRound);
+      expect(matchState.bags['a'], 0);
+      expect(matchState.totals['a'], -52);
+      expect(matchState.roundsPlayed, 2);
+      expect(matchState.isComplete, isFalse);
+    });
+
     test('Call Break uses a fixed five-round match by default', () {
       final titleMatch = TrickTakingTitleMatch.callBreak(seats: seats);
       expect(titleMatch.maximumRounds, 5);
