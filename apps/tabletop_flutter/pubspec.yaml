@@ -9,6 +9,7 @@ dependencies:
     sdk: flutter
   crypto: ^3.0.8
   qr_flutter: ^4.1.0
+  mobile_scanner: ^7.5.0
   tt_engine:
     path: ../../packages/tt_engine
   tt_catalogue:
