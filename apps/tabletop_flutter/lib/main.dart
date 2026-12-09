@@ -8,6 +8,8 @@ import 'shedding_host_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:tt_catalogue/tt_catalogue.dart';
 import 'package:tt_shedding/tt_shedding.dart';
+import 'package:tt_trick_taking/tt_trick_taking.dart';
+import 'trick_taking_controller_view.dart';
 
 void main() => runApp(const TabletopApp());
 
@@ -377,14 +379,15 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
   String? _error;
   bool _connecting = false;
   bool _submitting = false;
+  Set<String> _selectedPassCardIds = {};
 
-  Map<String, dynamic>? _view(List<int> bytes) {
+  Map<String, dynamic>? _view(List<int> bytes, {required String schema}) {
     if (bytes.isEmpty) return null;
     try {
       final value = jsonDecode(utf8.decode(bytes));
       if (value is Map<String, dynamic> &&
-          value['schema'] == SheddingWireCodec.schema &&
-          value['version'] == SheddingWireCodec.schemaVersion) {
+          value['schema'] == schema &&
+          value['version'] == 1) {
         return value;
       }
     } catch (_) {}
@@ -396,6 +399,16 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
       return (_snapshot?.legalActions ?? const <List<int>>[])
           .map(SheddingWireCodec.decodeAction).toList();
     } catch (_) { return const []; }
+  }
+
+  List<TrickTakingAction> get _trickLegalActions {
+    try {
+      return (_snapshot?.legalActions ?? const <List<int>>[])
+          .map(TrickTakingWireCodec.decodeAction)
+          .toList(growable: false);
+    } catch (_) {
+      return const [];
+    }
   }
 
   @override
@@ -470,6 +483,47 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
     }
   }
 
+  Future<void> _sendTrickAction(TrickTakingAction action) async {
+    final client = _client;
+    final snapshot = _snapshot;
+    if (client == null || snapshot == null || _submitting) return;
+    setState(() {
+      _submitting = true;
+      _status = 'Sending move…';
+    });
+    try {
+      await client.submitAction(
+        baseVersion: snapshot.stateVersion,
+        encodedAction: TrickTakingWireCodec.encodeAction(action),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _error = error.toString();
+        });
+      }
+    }
+  }
+
+  Future<void> _submitPassSelection() async {
+    final selected = Set<String>.of(_selectedPassCardIds);
+    SubmitPassCards? legalSelection;
+    for (final action in _trickLegalActions.whereType<SubmitPassCards>()) {
+      if (action.cardIds.length == selected.length &&
+          action.cardIds.toSet().containsAll(selected)) {
+        legalSelection = action;
+        break;
+      }
+    }
+    if (legalSelection == null) {
+      setState(() => _error = 'That card combination is not a legal pass.');
+      return;
+    }
+    await _sendTrickAction(legalSelection);
+    if (mounted) setState(() => _selectedPassCardIds = {});
+  }
+
   Future<void> _playCard(Map<String, dynamic> card) async {
     final id = card['id'];
     if (id is! String) return;
@@ -492,9 +546,20 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pub = _snapshot == null ? null : _view(_snapshot!.publicView);
-    final priv = _snapshot == null ? null : _view(_snapshot!.privateView);
+    final pub = _snapshot == null
+        ? null
+        : _view(_snapshot!.publicView, schema: SheddingWireCodec.schema);
+    final priv = _snapshot == null
+        ? null
+        : _view(_snapshot!.privateView, schema: SheddingWireCodec.schema);
+    final trickPub = _snapshot == null
+        ? null
+        : _view(_snapshot!.publicView, schema: TrickTakingWireCodec.schema);
+    final trickPriv = _snapshot == null
+        ? null
+        : _view(_snapshot!.privateView, schema: TrickTakingWireCodec.schema);
     final isShedding = widget.launch is SheddingGameLaunch;
+    final isTrickTaking = widget.launch is TrickTakingGameLaunch;
     final actions = _legalActions;
     final playable = actions.whereType<PlaySheddingCard>().map((a) => a.cardId).toSet();
     final canDraw = actions.any((a) => a is DrawSheddingCard);
@@ -552,9 +617,26 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
               const SizedBox(height: 8),
               Text(pub['currentSeat'] == priv['seat'] ? 'Your turn' :
                 'Waiting for ${pub['currentSeat']}', textAlign: TextAlign.center),
-            ] else
+            ] else if (isTrickTaking && trickPub != null && trickPriv != null)
+              TrickTakingControllerView(
+                publicView: trickPub,
+                privateView: trickPriv,
+                heartsMode: widget.launch.info.id == 'hearts',
+                legalActions: _trickLegalActions,
+                selectedPassCardIds: _selectedPassCardIds,
+                submitting: _submitting,
+                onPlayCard: (cardId) =>
+                    _sendTrickAction(PlayTrickCard(cardId)),
+                onBid: (bid) => _sendTrickAction(PlaceTrickBid(bid)),
+                onPassSelectionChanged: (ids) => setState(() {
+                  _selectedPassCardIds = ids;
+                  _error = null;
+                }),
+                onSubmitPass: _submitPassSelection,
+              )
+            else
               Text('State version ${_snapshot!.stateVersion} · ${_snapshot!.legalActions.length} legal actions\n'
-                'This game family renderer is not available yet.', textAlign: TextAlign.center),
+                'Waiting for a supported game-family snapshot.', textAlign: TextAlign.center),
             OutlinedButton.icon(onPressed: _client?.requestSnapshot,
               icon: const Icon(Icons.refresh), label: const Text('Refresh table')),
           ],
