@@ -100,6 +100,31 @@ final class FileTabletopCheckpointStore {
     return checkpoint;
   }
 
+  /// Lists saved table ids, newest checkpoint first.
+  Future<List<String>> listTableIds() async {
+    if (!await directory.exists()) return const [];
+    final entries = <MapEntry<DateTime, String>>[];
+    await for (final entity in directory.list(followLinks: false)) {
+      if (entity is! File) continue;
+      final name = entity.uri.pathSegments.isEmpty
+          ? ''
+          : entity.uri.pathSegments.last;
+      const prefix = 'tabletop-';
+      const suffix = '.checkpoint';
+      if (!name.startsWith(prefix) || !name.endsWith(suffix)) continue;
+      final tableId = name.substring(prefix.length, name.length - suffix.length);
+      try {
+        _validateTableId(tableId);
+      } on ArgumentError {
+        continue;
+      }
+      final stat = await entity.stat();
+      entries.add(MapEntry(stat.modified, tableId));
+    }
+    entries.sort((first, second) => second.key.compareTo(first.key));
+    return entries.map((entry) => entry.value).toList(growable: false);
+  }
+
   Future<bool> delete(String tableId) async {
     _validateTableId(tableId);
     final file = _file(tableId);
