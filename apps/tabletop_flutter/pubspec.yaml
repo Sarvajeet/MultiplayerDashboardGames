@@ -19,6 +19,8 @@ dependencies:
     path: ../../packages/tt_transport
   tt_shedding:
     path: ../../packages/tt_shedding
+  tt_trick_taking:
+    path: ../../packages/tt_trick_taking
 dev_dependencies:
   flutter_test:
     sdk: flutter
