@@ -38,6 +38,7 @@ final class ProtocolTableHost<S, A, PV, IV> {
     required int Function() nowEpochMs,
     int Function()? nowMicros,
     PairingRandomBytes? randomBytes,
+    PairingAuthority? restoredPairingAuthority,
     InternetAddress? address,
     int port = 0,
     String path = '/ws',
@@ -47,11 +48,18 @@ final class ProtocolTableHost<S, A, PV, IV> {
     ProtocolControllerConnectedHandler<S, A, PV, IV>? onControllerConnected,
     int protocolMajor = 1,
   }) async {
-    final authority = PairingAuthority(
-      sessionId: session.table.id,
-      protocolMajor: protocolMajor,
-      randomBytes: randomBytes,
-    );
+    final authority = restoredPairingAuthority ??
+        PairingAuthority(
+          sessionId: session.table.id,
+          protocolMajor: protocolMajor,
+          randomBytes: randomBytes,
+        );
+    if (authority.sessionId != session.table.id ||
+        authority.protocolMajor != protocolMajor) {
+      throw ArgumentError(
+        'Restored pairing authority does not belong to this table/protocol.',
+      );
+    }
     final hub = ProtocolSessionHub<S, A, PV, IV>(
       session: session,
       encoder: encoder,
