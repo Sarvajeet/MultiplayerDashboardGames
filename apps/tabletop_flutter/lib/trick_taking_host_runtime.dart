@@ -1,0 +1,193 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:tt_catalogue/tt_catalogue.dart';
+import 'package:tt_engine/tt_engine.dart';
+import 'package:tt_protocol/tt_protocol.dart';
+import 'package:tt_trick_taking/tt_trick_taking.dart';
+
+import 'tabletop_host_security.dart';
+
+/// One-time QR invite for a seat at a trick-taking table.
+final class TrickTakingSeatInvite {
+  const TrickTakingSeatInvite({
+    required this.seat,
+    required this.payload,
+    required this.expiresAtEpochMs,
+  });
+
+  final SessionSeat seat;
+  final String payload;
+  final int expiresAtEpochMs;
+}
+
+/// Starts one authoritative round using the shared trick-taking engine.
+///
+/// Call Break, Spades and Hearts are all configured through the selected
+/// catalogue launch; the runtime and protocol adapter are shared.
+final class TrickTakingHostRuntime {
+  TrickTakingHostRuntime._({
+    required this.session,
+    required this.host,
+    required this.hostUri,
+    required this.certificateSha256,
+    required this.launch,
+  });
+
+  final TrickTakingGameLaunch launch;
+  final AuthoritativeGameSession<
+      TrickTakingState,
+      TrickTakingAction,
+      TrickTakingPublicView,
+      TrickTakingPrivateView> session;
+  final ProtocolTableHost<
+      TrickTakingState,
+      TrickTakingAction,
+      TrickTakingPublicView,
+      TrickTakingPrivateView> host;
+  final Uri hostUri;
+  final String certificateSha256;
+
+  List<TrickTakingSeatInvite>? _seatInvites;
+
+  static AuthoritativeGameSession<
+      TrickTakingState,
+      TrickTakingAction,
+      TrickTakingPublicView,
+      TrickTakingPrivateView> createSession({
+    required TrickTakingGameLaunch launch,
+    required int playerCount,
+    int seed = 1,
+    int nowEpochMs = 1,
+    String? sessionId,
+  }) {
+    if (playerCount < launch.info.minPlayers ||
+        playerCount > launch.info.maxPlayers) {
+      throw ArgumentError(
+        '${launch.info.name} supports ${launch.info.minPlayers} to '
+        '${launch.info.maxPlayers} players.',
+      );
+    }
+    const hostPlayerId = 'player-1';
+    final table = TableSession(
+      id: sessionId ?? TabletopHostSecurity.createSessionId(),
+      gameId: launch.info.id,
+      hostPlayerId: hostPlayerId,
+      config: launch.config,
+      seats: List<SessionSeat>.generate(
+        playerCount,
+        (index) => SessionSeat(
+          id: 'seat-${index + 1}',
+          playerId: 'player-${index + 1}',
+          displayName: 'Player ${index + 1}',
+          isReady: true,
+        ),
+        growable: false,
+      ),
+      createdAtEpochMs: nowEpochMs,
+      updatedAtEpochMs: nowEpochMs,
+    );
+    return AuthoritativeGameSession<
+        TrickTakingState,
+        TrickTakingAction,
+        TrickTakingPublicView,
+        TrickTakingPrivateView>.start(
+      lobby: table,
+      definition: launch.game,
+      seed: seed,
+      nowEpochMs: nowEpochMs,
+    );
+  }
+
+  static Future<TrickTakingHostRuntime> start({
+    required TrickTakingGameLaunch launch,
+    required int playerCount,
+    required SecurityContext securityContext,
+    required String certificateSha256,
+    required String advertisedHost,
+    InternetAddress? bindAddress,
+    int port = 0,
+    String path = '/ws',
+    int? seed,
+  }) async {
+    final fingerprint =
+        TabletopHostSecurity.normalizeFingerprint(certificateSha256);
+    final gameSession = createSession(
+      launch: launch,
+      playerCount: playerCount,
+      seed: seed ?? Random.secure().nextInt(0x7fffffff),
+      nowEpochMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    final protocolHost = await ProtocolTableHost.bind<
+        TrickTakingState,
+        TrickTakingAction,
+        TrickTakingPublicView,
+        TrickTakingPrivateView>(
+      session: gameSession,
+      encoder: const ProtocolViewEncoder<
+          TrickTakingPublicView,
+          TrickTakingPrivateView,
+          TrickTakingAction>(
+        publicView: TrickTakingWireCodec.encodePublicView,
+        privateView: TrickTakingWireCodec.encodePrivateView,
+        legalAction: TrickTakingWireCodec.encodeLegalAction,
+        stage: TrickTakingWireCodec.encodeStage,
+        event: TrickTakingWireCodec.encodeEvent,
+      ),
+      decodeAction: TrickTakingWireCodec.decodeAction,
+      nowEpochMs: () => DateTime.now().millisecondsSinceEpoch,
+      address: bindAddress ?? InternetAddress.anyIPv4,
+      port: port,
+      path: path,
+      securityContext: securityContext,
+      requireTls: true,
+    );
+    return TrickTakingHostRuntime._(
+      session: gameSession,
+      host: protocolHost,
+      hostUri: Uri(
+        scheme: 'wss',
+        host: advertisedHost,
+        port: protocolHost.port,
+        path: path,
+      ),
+      certificateSha256: fingerprint,
+      launch: launch,
+    );
+  }
+
+  /// Creates one private, one-use ticket per seat. Never log this payload.
+  List<TrickTakingSeatInvite> createSeatInvites() {
+    final cached = _seatInvites;
+    if (cached != null) return cached;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final invites = session.table.seats.map((seat) {
+      final invite = host.invitePlayer(
+        playerId: seat.playerId,
+        nowEpochMs: now,
+      );
+      return TrickTakingSeatInvite(
+        seat: seat,
+        payload: jsonEncode({
+          ...invite.qrPayload,
+          'hostUri': hostUri.toString(),
+          'certificateSha256': certificateSha256,
+        }),
+        expiresAtEpochMs: invite.expiresAtEpochMs,
+      );
+    }).toList(growable: false);
+    _seatInvites = invites;
+    return invites;
+  }
+
+  /// Scores the completed round using the title's configured strategy.
+  TrickScoreResult scoreCompletedRound() {
+    if (!session.state.isFinished) {
+      throw StateError('The trick-taking round is not finished yet.');
+    }
+    return launch.scoring.score(TrickRoundResult.fromState(session.state));
+  }
+
+  Future<void> close() => host.close();
+}
