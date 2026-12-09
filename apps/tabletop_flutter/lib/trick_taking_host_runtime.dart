@@ -8,6 +8,7 @@ import 'package:tt_protocol/tt_protocol.dart';
 import 'package:tt_trick_taking/tt_trick_taking.dart';
 
 import 'tabletop_host_security.dart';
+import 'tabletop_checkpoint_store.dart';
 
 /// One-time QR invite for a seat at a trick-taking table.
 final class TrickTakingSeatInvite {
@@ -80,6 +81,38 @@ final class TrickTakingHostRuntime {
           'hostUri': hostUri.toString(),
         },
       );
+
+  /// Persists the current checkpoint through an encrypted file store.
+  Future<void> persistCheckpoint(FileTabletopCheckpointStore store) =>
+      store.save(session.table.id, createCheckpoint());
+
+  /// Loads and restores a checkpoint by table id. Returns null if no save exists.
+  static Future<TrickTakingHostRuntime?> restoreFromStore({
+    required FileTabletopCheckpointStore store,
+    required String tableId,
+    required TrickTakingGameLaunch launch,
+    required SecurityContext securityContext,
+    required String certificateSha256,
+    required String advertisedHost,
+    required int nowEpochMs,
+    InternetAddress? bindAddress,
+    int port = 0,
+    String path = '/ws',
+  }) async {
+    final snapshot = await store.load(tableId);
+    if (snapshot == null) return null;
+    return restoreFromCheckpoint(
+      launch: launch,
+      snapshot: snapshot,
+      securityContext: securityContext,
+      certificateSha256: certificateSha256,
+      advertisedHost: advertisedHost,
+      nowEpochMs: nowEpochMs,
+      bindAddress: bindAddress,
+      port: port,
+      path: path,
+    );
+  }
 
   /// Rebinds a host from a decrypted checkpoint.
   ///
