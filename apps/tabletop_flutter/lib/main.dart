@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:tt_protocol/tt_protocol.dart';
-import 'tabletop_controller_client.dart';\nimport 'shedding_host_screen.dart';
+import 'tabletop_controller_client.dart';
+import 'shedding_host_screen.dart';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -510,8 +511,8 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
             style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
           const SizedBox(height: 20),
           TextField(controller: _host, autocorrect: false,
-            decoration: const InputDecoration(labelText: 'Host WebSocket address',
-              hintText: 'wss://your-host.example/ws', border: OutlineInputBorder())),
+            decoration: const InputDecoration(labelText: 'Host WebSocket address (optional)',
+              hintText: 'Filled automatically from the invite when available', border: OutlineInputBorder())),
           const SizedBox(height: 12),
           TextField(controller: _invite, minLines: 3, maxLines: 5, autocorrect: false,
             decoration: const InputDecoration(labelText: 'Invite QR payload',
