@@ -1,7 +1,11 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tabletop_flutter/main.dart';\nimport 'package:tabletop_flutter/shedding_host_runtime.dart';\nimport 'package:tt_catalogue/tt_catalogue.dart';\nimport 'package:tt_engine/tt_engine.dart';\nimport 'package:tt_shedding/tt_shedding.dart';
+import 'package:tabletop_flutter/main.dart';
+import 'package:tabletop_flutter/shedding_host_runtime.dart';
+import 'package:tt_catalogue/tt_catalogue.dart';
+import 'package:tt_engine/tt_engine.dart';
+import 'package:tt_shedding/tt_shedding.dart';
 
 void main() {
   test('host runtime creates a ready authoritative session from a launch', () {
@@ -47,6 +51,6 @@ void main() {
 
     expect(find.text('tabletop'), findsOneWidget);
     expect(find.text('The game shelf'), findsOneWidget);
-    expect(find.text('PICK A GAME.\nBRING EVERYONE IN.'), findsOneWidget);
+    expect(find.text('PICK A GAME.\\nBRING EVERYONE IN.'), findsOneWidget);
   });
 }
