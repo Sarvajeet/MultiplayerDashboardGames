@@ -1,3 +1,4 @@
+import 'models.dart';
 import 'table_session.dart';
 
 /// Serialises game-agnostic table metadata for a host checkpoint.
