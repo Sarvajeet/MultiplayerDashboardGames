@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
+
 import 'package:tt_protocol/tt_protocol.dart';
 import 'package:tt_transport/tt_transport.dart';
 
@@ -44,7 +46,17 @@ final class TabletopControllerClient {
       throw ArgumentError('Use a trusted wss:// host outside loopback.');
     }
     final invite = _parseInvite(invitePayload);
-    final transport = await (connector ?? WebSocketClient.connect)(hostUri);
+    final transport = await (connector ??
+        ((uri) => WebSocketClient.connect(
+              uri,
+              certificateValidator: invite.certificateSha256 == null
+                  ? null
+                  : (certificate) =>
+                      _constantTimeFingerprintEquals(
+                        sha256.convert(certificate.der).toString(),
+                        invite.certificateSha256!,
+                      ),
+            )))(hostUri);
     final peer = ProtocolPeer(transport);
     final incoming = StreamIterator<Envelope>(peer.messages);
 
@@ -119,7 +131,71 @@ final class TabletopControllerClient {
     if (bytes.length != 32) {
       throw const FormatException('Invite secret has an invalid length.');
     }
-    return _InviteData(ticketId, bytes);
+    final fingerprintValue = decoded['certificateSha256'];
+    if (fingerprintValue != null &&
+        (fingerprintValue is! String ||
+            !RegExp(r'^[0-9a-fA-F:]{64,95}
+  }
+
+  Future<void> _pumpMessages() async {
+    try {
+      while (!_closed && await incoming.moveNext()) {
+        if (!_messages.isClosed) _messages.add(incoming.current);
+      }
+    } catch (error, stackTrace) {
+      if (!_messages.isClosed) _messages.addError(error, stackTrace);
+    } finally {
+      if (!_messages.isClosed) await _messages.close();
+    }
+  }
+
+  Future<void> requestSnapshot() => peer.sendNext(
+        protocolMajor: protocolMajor,
+        acknowledgement: 0,
+        body: const RequestSnapshot(reason: 'controller-reconnect'),
+      );
+
+  Future<String> submitAction({
+    required int baseVersion,
+    required List<int> encodedAction,
+  }) async {
+    if (!isConnected) throw StateError('Controller is not connected.');
+    final actionId = 'phone-${DateTime.now().microsecondsSinceEpoch}-${++_actionCounter}';
+    await peer.sendNext(
+      protocolMajor: protocolMajor,
+      acknowledgement: 0,
+      body: ActionRequest(
+        clientActionId: actionId,
+        baseVersion: baseVersion,
+        action: Uint8List.fromList(encodedAction),
+        estimatedHostTimeMicros: DateTime.now().microsecondsSinceEpoch,
+      ),
+    );
+    return actionId;
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await incoming.cancel();
+    await peer.close();
+    if (!_messages.isClosed) await _messages.close();
+  }
+}
+
+final class _InviteData {
+  const _InviteData(this.ticketId, this.secret);
+  final String ticketId;
+  final List<int> secret;
+}
+)
+                .hasMatch(fingerprintValue))) {
+      throw const FormatException('Invite certificate fingerprint is invalid.');
+    }
+    final fingerprint = fingerprintValue is String
+        ? fingerprintValue.replaceAll(':', '').toLowerCase()
+        : null;
+    return _InviteData(ticketId, bytes, fingerprint);
   }
 
   Future<void> _pumpMessages() async {
