@@ -275,6 +275,79 @@ void main() {
     }
   });
 
+  test('table host can resume with a restored pairing registry', () async {
+    final authority = PairingAuthority(
+      sessionId: 'integrated-room',
+      protocolMajor: 1,
+      randomBytes: _deterministicRandom(),
+    );
+    final host = await ProtocolTableHost.bind<int, _Action, int, String>(
+      session: _game(),
+      encoder: _encoder(),
+      decodeAction: (_) => _Action.increment,
+      nowEpochMs: () => 105,
+      address: InternetAddress.loopbackIPv4,
+      requireTls: false,
+      restoredPairingAuthority: authority,
+    );
+
+    final invite = host.invitePlayer(playerId: 'player-a', nowEpochMs: 105);
+    final challenge = authority.issueChallenge(nowEpochMs: 106);
+    final authenticated = authority.authenticateHello(
+      hello: Hello(
+        clientVersion: '0.1.0',
+        minProtocolMajor: 1,
+        maxProtocolMajor: 1,
+        pairingTicketId: invite.ticketId,
+        challengeId: challenge.challengeId,
+        pairingProof: PairingAuthority.createProof(
+          invite: invite,
+          challenge: challenge,
+          protocolMajor: 1,
+        ),
+      ),
+      nowEpochMs: 107,
+      stateVersion: host.session.stateVersion,
+    );
+    final pairingSnapshot = authority.exportSnapshot();
+    await host.close();
+
+    final restoredAuthority = PairingAuthority.restoreSnapshot(
+      snapshot: pairingSnapshot,
+      nowEpochMs: 108,
+      randomBytes: _deterministicRandom(),
+    );
+    final restoredHost =
+        await ProtocolTableHost.bind<int, _Action, int, String>(
+      session: _game(),
+      encoder: _encoder(),
+      decodeAction: (_) => _Action.increment,
+      nowEpochMs: () => 109,
+      address: InternetAddress.loopbackIPv4,
+      requireTls: false,
+      restoredPairingAuthority: restoredAuthority,
+    );
+
+    try {
+      expect(identical(restoredHost.pairingAuthority, restoredAuthority), isTrue);
+      final resumed = restoredHost.pairingAuthority.authenticateHello(
+        hello: Hello(
+          clientVersion: '0.1.0',
+          minProtocolMajor: 1,
+          maxProtocolMajor: 1,
+          sessionToken: authenticated.welcome.sessionToken,
+        ),
+        nowEpochMs: 109,
+        stateVersion: restoredHost.session.stateVersion,
+      );
+      expect(resumed.playerId, 'player-a');
+      expect(resumed.seatId, 'seat-a');
+      expect(resumed.welcome.stateVersion, restoredHost.session.stateVersion);
+    } finally {
+      await restoredHost.close();
+    }
+  });
+
   test('host requires TLS unless development mode is explicitly enabled',
       () async {
     await expectLater(
