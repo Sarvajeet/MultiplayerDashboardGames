@@ -5,6 +5,27 @@ import 'package:tt_engine/tt_engine.dart';
 import 'package:tt_shedding/tt_shedding.dart';
 
 void main() {
+  test('encodes sequential stages and game events with schema metadata', () {
+    final stage = jsonDecode(utf8.decode(
+      SheddingWireCodec.encodeStage(const SequentialStage('seat-2')),
+    )) as Map<String, dynamic>;
+    expect(stage['schema'], SheddingWireCodec.schema);
+    expect(stage['kind'], 'stage');
+    expect(stage['type'], 'sequential');
+    expect(stage['seat'], 'seat-2');
+
+    final event = jsonDecode(utf8.decode(
+      SheddingWireCodec.encodeEvent(const GameEvent<Object?>(
+        type: 'score',
+        payload: {'seat': 'seat-1', 'points': 10},
+        audience: PublicAudience(),
+      )),
+    )) as Map<String, dynamic>;
+    expect(event['kind'], 'event');
+    expect(event['type'], 'score');
+    expect(event['payload'], {'seat': 'seat-1', 'points': 10});
+  });
+
   group('SheddingWireCodec', () {
     test('public view contains counts and table state, never private hands', () {
       final game = SheddingGame.colourClash();
