@@ -194,6 +194,37 @@ final class TableSession {
     );
   }
 
+  /// Starts another round in the same table after a completed game round.
+  ///
+  /// The table identity and seats remain stable so authenticated controllers
+  /// and the protocol session hub do not need to reconnect.
+  TableSession restartGame({
+    required String playerId,
+    required int minPlayers,
+    required int maxPlayers,
+    required int nowEpochMs,
+  }) {
+    if (status != TableSessionStatus.finished) {
+      throw StateError('Only a finished table round can be restarted.');
+    }
+    _validateTime(nowEpochMs);
+    if (playerId != hostPlayerId) {
+      throw StateError('Only the host can start the next round.');
+    }
+    if (seats.length < minPlayers || seats.length > maxPlayers) {
+      throw StateError('The player count is outside this game’s limits.');
+    }
+    if (seats.any((seat) =>
+        !seat.isReady ||
+        seat.connectionStatus != PlayerConnectionStatus.connected)) {
+      throw StateError('Every player must be connected and ready for the next round.');
+    }
+    return _copy(
+      status: TableSessionStatus.playing,
+      nowEpochMs: nowEpochMs,
+    );
+  }
+
   TableSession close({
     required String playerId,
     required int nowEpochMs,
