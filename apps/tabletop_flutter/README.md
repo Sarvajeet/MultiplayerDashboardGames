@@ -61,12 +61,13 @@ The Flutter project includes an in-app camera scanner. Android camera
 permission is handled by the scanner plugin. An iOS build also needs the camera
 usage description in the native Info.plist.
 
-The host remains local-network oriented. The Dart core now exposes versioned
-table/game checkpoint restore, seeded-RNG restore and pairing-registry
-export/import. `ProtocolTableHost` accepts a restored pairing registry so valid
-phone resume tokens can survive a host rebind. The Flutter app does not yet
-persist encrypted checkpoints or restore them automatically at launch; title
-state/match codecs and secure device storage still need to be wired in. Pairing
-checkpoints include unused invite secrets and must be encrypted at rest. Any
-handshake challenge in progress is invalidated by restore. Cloud relay remains
-future work.
+The host remains local-network oriented. The trick-taking family now has a
+versioned private round/match/score checkpoint codec. `TrickTakingHostRuntime`
+can export a complete checkpoint, persist it through `FileTabletopCheckpointStore`,
+and restore/rebind the host with the previous pairing registry. The file store
+requires a platform-backed authenticated-encryption protector; wire it to a key
+held in Android Keystore/iOS Keychain before production use. Automatic save on
+every state change and restore-at-launch UI are not wired yet. The shedding
+family still needs its own state codec. Pairing checkpoints contain unused
+invite secrets and must be encrypted at rest. Any handshake challenge in
+progress is invalidated by restore. Cloud relay remains future work.
