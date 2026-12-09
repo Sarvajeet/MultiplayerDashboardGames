@@ -97,7 +97,9 @@ class _MultiplayerGame implements GameDefinition<int, _Action, int, String> {
   String privateView(int state, SeatId seat) => 'hand-$seat-$state';
 
   @override
-  Outcome? outcome(int state) => null;
+  Outcome? outcome(int state) => state >= 1
+      ? const Outcome(winners: ['seat-a'])
+      : null;
 }
 
 TableSession _lobby() {
@@ -236,6 +238,51 @@ void main() {
       expect(boardSnapshot.privateView, isEmpty);
       expect(boardSnapshot.legalActions, isEmpty);
       expect(utf8.decode(boardSnapshot.publicView), 'public:1');
+      expect(game.status, TableSessionStatus.finished);
+      expect(hub.activeConnections, 3);
+
+      // The same session object can begin the next round. No gateway is
+      // detached and the next public/private snapshots flow over existing peers.
+      final finishedVersion = game.stateVersion;
+      game.startNextRound(
+        playerId: 'player-a',
+        nextDefinition: _MultiplayerGame(),
+        nowEpochMs: 106,
+      );
+      expect(game.table.id, 'hub-table');
+      expect(game.stateVersion, finishedVersion + 1);
+      expect(game.status, TableSessionStatus.playing);
+      await hub.publishEvents([
+        const GameEvent<Object?>(
+          type: 'round-started',
+          payload: {'round': 2},
+          audience: PublicAudience(),
+        ),
+      ]);
+
+      expect(await incomingA.moveNext(), isTrue);
+      expect((incomingA.current.body as EventBatch).events.map(utf8.decode),
+          ['round-started:{round: 2}']);
+      expect(await incomingA.moveNext(), isTrue);
+      final nextSnapshotA = incomingA.current.body as Snapshot;
+      expect(utf8.decode(nextSnapshotA.publicView), 'public:0');
+      expect(utf8.decode(nextSnapshotA.privateView), 'hand-seat-a-0');
+
+      expect(await incomingB.moveNext(), isTrue);
+      expect((incomingB.current.body as EventBatch).events.map(utf8.decode),
+          ['round-started:{round: 2}']);
+      expect(await incomingB.moveNext(), isTrue);
+      final nextSnapshotB = incomingB.current.body as Snapshot;
+      expect(utf8.decode(nextSnapshotB.publicView), 'public:0');
+      expect(utf8.decode(nextSnapshotB.privateView), 'hand-seat-b-0');
+
+      expect(await incomingBoard.moveNext(), isTrue);
+      expect((incomingBoard.current.body as EventBatch).events.map(utf8.decode),
+          ['round-started:{round: 2}']);
+      expect(await incomingBoard.moveNext(), isTrue);
+      final nextBoardSnapshot = incomingBoard.current.body as Snapshot;
+      expect(utf8.decode(nextBoardSnapshot.publicView), 'public:0');
+      expect(nextBoardSnapshot.privateView, isEmpty);
       expect(hub.activeConnections, 3);
     } finally {
       await incomingA.cancel();
