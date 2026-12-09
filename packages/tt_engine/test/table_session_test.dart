@@ -338,5 +338,80 @@ void main() {
       expect(game.privateViewFor('host-seat'), 'host-seat:0');
       expect(() => game.privateViewFor('unknown'), throwsArgumentError);
     });
+
+    test('starts a fresh round in the same table with a higher state version', () {
+      final game = AuthoritativeGameSession<int, _Action, int, String>.start(
+        lobby: _readyLobby(),
+        definition: _TinyGame(),
+        seed: 81,
+        nowEpochMs: 104,
+      );
+
+      for (var i = 0; i < 2; i++) {
+        final receipt = game.submitAction(
+          playerId: 'player-host',
+          expectedVersion: game.stateVersion,
+          action: _Action.increment,
+          nowEpochMs: 105 + i,
+        );
+        expect(receipt.accepted, isTrue);
+      }
+      expect(game.status, TableSessionStatus.finished);
+      final finishedVersion = game.stateVersion;
+      final tableId = game.table.id;
+
+      game.startNextRound(
+        playerId: 'player-host',
+        nextDefinition: _TinyGame(),
+        nowEpochMs: 107,
+      );
+
+      expect(game.table.id, tableId);
+      expect(game.status, TableSessionStatus.playing);
+      expect(game.state, 0);
+      expect(game.stateVersion, finishedVersion + 1);
+      expect(game.privateViewFor('guest-seat'), 'guest-seat:0');
+      final nextAction = game.submitAction(
+        playerId: 'player-host',
+        expectedVersion: game.stateVersion,
+        action: _Action.increment,
+        nowEpochMs: 108,
+      );
+      expect(nextAction.accepted, isTrue);
+    });
+
+    test('only the ready connected host can restart a round', () {
+      final game = AuthoritativeGameSession<int, _Action, int, String>.start(
+        lobby: _readyLobby(),
+        definition: _TinyGame(),
+        seed: 82,
+        nowEpochMs: 104,
+      );
+      for (var i = 0; i < 2; i++) {
+        game.submitAction(
+          playerId: 'player-host',
+          expectedVersion: game.stateVersion,
+          action: _Action.increment,
+          nowEpochMs: 105 + i,
+        );
+      }
+
+      expect(
+        () => game.startNextRound(
+          playerId: 'player-guest',
+          nextDefinition: _TinyGame(),
+          nowEpochMs: 107,
+        ),
+        throwsStateError,
+      );
+      expect(
+        () => game.startNextRound(
+          playerId: 'player-host',
+          nextDefinition: _OtherTinyGame(),
+          nowEpochMs: 107,
+        ),
+        throwsArgumentError,
+      );
+    });
   });
 }
