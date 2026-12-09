@@ -49,7 +49,7 @@ The host device and player phones must be on the same Wi-Fi network.
 4. Give each player the QR invite for their own seat. Each invite contains a one-use pairing credential and the certificate fingerprint; the private key is never included in the invite.
 5. On each phone, open the controller screen and tap **Scan seat QR**. The scanner validates the ticket, secure host URL and TLS certificate fingerprint, then fills the connection form. Manual payload paste remains available for testing.
 
-Treat invite QR codes as credentials. Do not post them publicly or include them in logs. A fresh invite set is created when the host screen is restarted.
+Treat invite QR codes as credentials. Do not post them publicly or include them in logs. Use **Refresh all seat QR codes** to issue a fresh five-minute invite set without restarting the game. Earlier unused tickets remain valid until their original expiry.
 
 ## Shared-engine principle
 
