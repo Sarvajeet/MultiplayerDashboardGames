@@ -51,6 +51,6 @@ void main() {
 
     expect(find.text('tabletop'), findsOneWidget);
     expect(find.text('The game shelf'), findsOneWidget);
-    expect(find.text('PICK A GAME.\\nBRING EVERYONE IN.'), findsOneWidget);
+    expect(find.text('PICK A GAME.\nBRING EVERYONE IN.'), findsOneWidget);
   });
 }
