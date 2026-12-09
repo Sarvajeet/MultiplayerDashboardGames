@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import 'package:tt_trick_taking/tt_trick_taking.dart';
