@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:tt_catalogue/tt_catalogue.dart';
 import 'package:tt_engine/tt_engine.dart';
 import 'package:tt_protocol/tt_protocol.dart';
 import 'package:tt_shedding/tt_shedding.dart';
