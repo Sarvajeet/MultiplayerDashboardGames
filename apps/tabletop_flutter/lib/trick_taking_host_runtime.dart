@@ -189,5 +189,11 @@ final class TrickTakingHostRuntime {
     return launch.scoring.score(TrickRoundResult.fromState(session.state));
   }
 
+  /// Issues a fresh five-minute ticket for each seat without restarting the round.
+  List<TrickTakingSeatInvite> refreshSeatInvites() {
+    _seatInvites = null;
+    return createSeatInvites();
+  }
+
   Future<void> close() => host.close();
 }
