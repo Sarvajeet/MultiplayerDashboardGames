@@ -38,6 +38,8 @@ class _TrickTakingHostSetupScreenState
   bool _starting = false;
   String? _error;
   TrickScoreResult? _roundScore;
+  TrickMatchState? _matchState;
+  bool _advancingRound = false;
 
   @override
   void dispose() {
@@ -85,7 +87,8 @@ class _TrickTakingHostSetupScreenState
         if (!mounted) return;
         setState(() {
           if (runtime.session.state.isFinished && _roundScore == null) {
-            _roundScore = runtime.scoreCompletedRound();
+            _roundScore = runtime.recordCompletedRound();
+            _matchState = runtime.matchState;
           }
         });
       });
@@ -93,6 +96,31 @@ class _TrickTakingHostSetupScreenState
       if (mounted) {
         setState(() {
           _starting = false;
+          _error = error.toString();
+        });
+      }
+    }
+  }
+
+  Future<void> _startNextRound() async {
+    final runtime = _runtime;
+    if (runtime == null || _advancingRound) return;
+    setState(() {
+      _advancingRound = true;
+      _error = null;
+    });
+    try {
+      await runtime.startNextRound();
+      if (!mounted) return;
+      setState(() {
+        _roundScore = null;
+        _matchState = runtime.matchState;
+        _advancingRound = false;
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _advancingRound = false;
           _error = error.toString();
         });
       }
@@ -304,9 +332,47 @@ class _TrickTakingHostSetupScreenState
               data: data,
               heartsMode: widget.launch.info.id == 'hearts',
             ),
-            if (_roundScore != null) ...[
+            if (_matchState == null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  'ROUND ${runtime.currentRoundNumber}',
+                  style: const TextStyle(
+                    color: Color(0xFF52665B),
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1,
+                  ),
+                ),
+              ),
+            if (_roundScore != null && _matchState != null) ...[
               const SizedBox(height: 12),
-              _RoundScorePanel(result: _roundScore!),
+              _RoundScorePanel(
+                result: _roundScore!,
+                matchState: _matchState!,
+              ),
+              if (!_matchState!.isComplete) ...[
+                const SizedBox(height: 10),
+                FilledButton.icon(
+                  onPressed: _advancingRound ? null : _startNextRound,
+                  icon: _advancingRound
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.skip_next_rounded),
+                  label: Text(
+                    _advancingRound
+                        ? 'Starting next round…'
+                        : 'Start round ${_matchState!.roundsPlayed + 1}',
+                  ),
+                ),
+              ],
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(_error!,
+                  style: const TextStyle(color: Color(0xFFB3261E))),
             ],
             const SizedBox(height: 22),
             const Text('INVITE PLAYERS',
@@ -597,9 +663,13 @@ class _HostTrickCard extends StatelessWidget {
 }
 
 class _RoundScorePanel extends StatelessWidget {
-  const _RoundScorePanel({required this.result});
+  const _RoundScorePanel({
+    required this.result,
+    required this.matchState,
+  });
 
   final TrickScoreResult result;
+  final TrickMatchState matchState;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -611,9 +681,15 @@ class _RoundScorePanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(result.description,
-                style: const TextStyle(fontWeight: FontWeight.w900)),
+            Text(
+              matchState.isComplete
+                  ? 'MATCH COMPLETE · ${result.description}'
+                  : 'ROUND ${matchState.roundsPlayed} · ${result.description}',
+              style: const TextStyle(fontWeight: FontWeight.w900),
+            ),
             const SizedBox(height: 8),
+            const Text('ROUND SCORE',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
             Wrap(
               spacing: 10,
               runSpacing: 8,
@@ -623,6 +699,42 @@ class _RoundScorePanel extends StatelessWidget {
                       ))
                   .toList(growable: false),
             ),
+            const Divider(height: 22),
+            const Text('MATCH TOTALS',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: matchState.totals.entries
+                  .map((entry) => Chip(
+                        label: Text('${entry.key}: ${entry.value}'),
+                      ))
+                  .toList(growable: false),
+            ),
+            if (matchState.bags.values.any((value) => value > 0)) ...[
+              const SizedBox(height: 4),
+              const Text('SPADES BAGS',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: matchState.bags.entries
+                    .map((entry) => Chip(
+                          label: Text('${entry.key}: ${entry.value}'),
+                        ))
+                    .toList(growable: false),
+              ),
+            ],
+            if (matchState.isComplete) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Winner${matchState.winners.length == 1 ? '' : 's'}: ${matchState.winners.join(', ')}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  color: Color(0xFF176B55),
+                ),
+              ),
+            ],
           ],
         ),
       );
