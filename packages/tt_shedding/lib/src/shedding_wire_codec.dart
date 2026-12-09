@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:tt_engine/tt_engine.dart';
+
 import 'shedding_game.dart';
 
 /// Stable JSON wire format for shedding-family snapshots and commands.
@@ -35,6 +37,51 @@ abstract final class SheddingWireCodec {
         'seat': view.seat,
         'hand': view.hand.map(_card).toList(growable: false),
         'hasDrawnThisTurn': view.hasDrawnThisTurn,
+      });
+
+  static Uint8List encodeStage(Stage stage) {
+    if (stage is SequentialStage) {
+      return _encode({
+        'schema': schema,
+        'version': schemaVersion,
+        'kind': 'stage',
+        'type': 'sequential',
+        'seat': stage.seat,
+        if (stage.deadlineEpochMs != null)
+          'deadlineEpochMs': stage.deadlineEpochMs,
+      });
+    }
+    if (stage is SimultaneousStage) {
+      return _encode({
+        'schema': schema,
+        'version': schemaVersion,
+        'kind': 'stage',
+        'type': 'simultaneous',
+        'seats': stage.seats.toList()..sort(),
+        if (stage.deadlineEpochMs != null)
+          'deadlineEpochMs': stage.deadlineEpochMs,
+      });
+    }
+    if (stage is ReactionWindowStage) {
+      return _encode({
+        'schema': schema,
+        'version': schemaVersion,
+        'kind': 'stage',
+        'type': 'reactionWindow',
+        'eligibleSeats': stage.eligibleSeats.toList()..sort(),
+        'opensAtEpochMs': stage.opensAtEpochMs,
+        'closesAtEpochMs': stage.closesAtEpochMs,
+      });
+    }
+    throw ArgumentError('Unsupported stage: ${stage.runtimeType}');
+  }
+
+  static Uint8List encodeEvent(GameEvent<Object?> event) => _encode({
+        'schema': schema,
+        'version': schemaVersion,
+        'kind': 'event',
+        'type': event.type,
+        'payload': _jsonSafe(event.payload),
       });
 
   static Uint8List encodeAction(SheddingAction action) {
@@ -111,6 +158,20 @@ abstract final class SheddingWireCodec {
       throw const FormatException('Unsupported shedding payload schema.');
     }
     return decoded;
+  }
+
+  static Object? _jsonSafe(Object? value) {
+    if (value == null || value is String || value is bool || value is num) {
+      return value;
+    }
+    if (value is Map) {
+      return {
+        for (final entry in value.entries)
+          entry.key.toString(): _jsonSafe(entry.value),
+      };
+    }
+    if (value is Iterable) return value.map(_jsonSafe).toList(growable: false);
+    return value.toString();
   }
 
   static Map<String, Object?> _card(SheddingCard card) => {
