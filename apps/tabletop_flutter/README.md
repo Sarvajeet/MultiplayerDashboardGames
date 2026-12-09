@@ -1,38 +1,66 @@
 # Tabletop Flutter app
 
-Responsive Flutter lobby and mobile controller client backed by the shared
-catalogue and the versioned host protocol.
+Responsive Flutter lobby, secure local host screens and private phone
+controllers backed by the shared catalogue and versioned host protocol.
 
 ## Run
 
 From this directory:
 
-```sh
-flutter pub get
-flutter run
-```
+    flutter pub get
+    flutter analyze
+    flutter test
+    flutter run
 
-## Current app slices
+## Supported networked game families
 
-- Lobby search and filters are powered by `tt_catalogue`.
-- The TV/tablet board route is a visual preview shell.
-- The phone controller can connect to a host using `wss://` and a one-time
-  invite JSON payload containing `ticketId` and `secret`.
-- Pairing follows the host Challenge/Hello/Welcome handshake and derives the
-  nonce-bound HMAC-SHA256 proof from the QR invite.
-- Once paired, the client receives only its authenticated seat snapshot and
-  audience-filtered events. It can request a fresh snapshot and submit
-  versioned opaque action bytes.
+- **Shedding:** Colour Clash and Eight Switch share the shedding engine. The
+  phone controller renders private hands, legal plays, wild-colour selection,
+  draw and pass actions.
+- **Trick-taking:** Call Break, Spades and Hearts share the trick-taking engine.
+  The controller supports bidding, Hearts passing, follow-suit play and live
+  trick state. The host carries match totals across rounds; Spades bags persist,
+  Hearts passing rotates left/right/across/hold, and each title ends at its
+  configured match limit.
+- **Hosting:** Choose the table-display route to start an authoritative session,
+  open the TLS-first WebSocket host and display the public board.
+- **Pairing:** Each seat has an individual one-use QR invite. On the phone tap
+  **Scan seat QR**. The scanner validates the invite, fills the secure host
+  address and certificate pin, and then performs the Challenge/Hello/Welcome
+  HMAC pairing handshake.
+- **Round progression:** After a trick-taking round ends, the host shows the
+  round score and cumulative match totals. Use **Start round N** to continue.
+  The same table, seat identities, paired phones and protocol session remain
+  active. Phones receive the next deal in a fresh snapshot without reconnecting.
 
-For local loopback development only, `ws://localhost` and
-`ws://127.0.0.1` are accepted. Non-loopback connections must use `wss://`.
-The default connector uses normal platform certificate validation. A deployed
-host therefore needs a certificate trusted by the phone.
+## Local TLS host setup
 
-## Still to build
+The host device and all player phones must be on the same Wi-Fi network.
 
-The network client deliberately treats game views and actions as opaque bytes.
-Each game family needs a versioned codec and a Flutter renderer before the
-phone can display playable cards or controls. The host also needs a QR
-presentation flow and the TV/tablet board still needs a live public-session
-adapter. Do not put game rules or private-state decoding in generic widgets.
+Create a certificate and private key on the host device:
+
+    openssl req -x509 -newkey rsa:2048 -keyout tabletop-host.key -out tabletop-host.crt -days 365 -nodes -subj "/CN=tabletop-host"
+
+Paste the certificate and private key PEM blocks into the host setup screen.
+The private key stays on the host and is not included in any invite. The QR
+payload includes the wss:// address, one-use seat ticket and SHA-256
+certificate fingerprint. The phone validates the pinned certificate before
+pairing.
+
+Treat QR invite payloads as credentials. Do not share them publicly or write
+them to logs. Use **Refresh all seat QR codes** to issue new five-minute tickets
+without restarting the current round or match.
+
+## Security and platform notes
+
+The host must provide a certificate trusted by the invite's fingerprint pin.
+Non-loopback controller connections require wss://; insecure WebSocket is
+allowed only for localhost and 127.0.0.1 development.
+
+The Flutter project includes an in-app camera scanner. Android camera
+permission is handled by the scanner plugin. An iOS build also needs the camera
+usage description in the native Info.plist.
+
+The host and pairing registry are currently in-memory and local-network
+oriented. Cloud relay, durable session recovery and persistent reconnect-token
+storage remain future work.
