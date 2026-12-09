@@ -1,0 +1,116 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+/// Platform-backed authenticated encryption boundary for host checkpoints.
+///
+/// Implement this with an AEAD cipher such as AES-256-GCM and keep its key in
+/// the platform's secure key store. Never implement this with a hard-coded key
+/// or a reversible obfuscation function.
+abstract interface class TabletopCheckpointProtector {
+  Future<Uint8List> seal(Uint8List plaintext);
+  Future<Uint8List> open(Uint8List ciphertext);
+}
+
+/// Atomically stores encrypted, JSON-serialisable host checkpoints in a file.
+///
+/// The caller chooses an app-private directory and supplies the encryption
+/// provider. This class never writes the plaintext checkpoint to disk.
+final class FileTabletopCheckpointStore {
+  FileTabletopCheckpointStore({
+    required this.directory,
+    required this.protector,
+  });
+
+  final Directory directory;
+  final TabletopCheckpointProtector protector;
+
+  Future<void> save(
+    String tableId,
+    Map<String, Object?> checkpoint,
+  ) async {
+    _validateTableId(tableId);
+    _validateCheckpointTableId(tableId, checkpoint);
+    final plaintext = Uint8List.fromList(utf8.encode(jsonEncode(checkpoint)));
+    final ciphertext = await protector.seal(plaintext);
+    if (ciphertext.isEmpty) {
+      throw StateError('Checkpoint protector returned empty ciphertext.');
+    }
+
+    await directory.create(recursive: true);
+    final target = _file(tableId);
+    final pending = File('${target.path}.pending');
+    final backup = File('${target.path}.backup');
+    if (await pending.exists()) await pending.delete();
+    await pending.writeAsBytes(ciphertext, flush: true);
+
+    var movedOldFile = false;
+    try {
+      if (await backup.exists()) await backup.delete();
+      if (await target.exists()) {
+        await target.rename(backup.path);
+        movedOldFile = true;
+      }
+      await pending.rename(target.path);
+      if (movedOldFile && await backup.exists()) {
+        await backup.delete();
+      }
+    } catch (_) {
+      if (movedOldFile &&
+          !await target.exists() &&
+          await backup.exists()) {
+        await backup.rename(target.path);
+      }
+      rethrow;
+    } finally {
+      if (await pending.exists()) await pending.delete();
+    }
+  }
+
+  /// Returns null when no checkpoint exists for [tableId].
+  Future<Map<String, Object?>?> load(String tableId) async {
+    _validateTableId(tableId);
+    final file = _file(tableId);
+    if (!await file.exists()) return null;
+
+    final ciphertext = await file.readAsBytes();
+    final plaintext = await protector.open(Uint8List.fromList(ciphertext));
+    final decoded = jsonDecode(utf8.decode(plaintext));
+    if (decoded is! Map) {
+      throw const FormatException('Decrypted checkpoint must be a JSON object.');
+    }
+    final checkpoint = Map<String, Object?>.from(decoded);
+    _validateCheckpointTableId(tableId, checkpoint);
+    return checkpoint;
+  }
+
+  Future<bool> delete(String tableId) async {
+    _validateTableId(tableId);
+    final file = _file(tableId);
+    if (!await file.exists()) return false;
+    await file.delete();
+    return true;
+  }
+
+  File _file(String tableId) => File(
+        '${directory.path}${Platform.pathSeparator}tabletop-$tableId.checkpoint',
+      );
+
+  static void _validateTableId(String tableId) {
+    if (tableId.isEmpty ||
+        tableId.length > 128 ||
+        !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(tableId)) {
+      throw ArgumentError.value(tableId, 'tableId', 'Invalid table identifier.');
+    }
+  }
+
+  static void _validateCheckpointTableId(
+    String expectedTableId,
+    Map<String, Object?> checkpoint,
+  ) {
+    final rawTable = checkpoint['table'];
+    if (rawTable is! Map || rawTable['id'] != expectedTableId) {
+      throw ArgumentError('Checkpoint table id does not match its file key.');
+    }
+  }
+}
