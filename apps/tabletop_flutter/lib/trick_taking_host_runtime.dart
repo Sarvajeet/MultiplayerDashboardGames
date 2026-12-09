@@ -33,6 +33,8 @@ final class TrickTakingHostRuntime {
     required this.hostUri,
     required this.certificateSha256,
     required this.launch,
+    required this.match,
+    required this.matchState,
   });
 
   final TrickTakingGameLaunch launch;
@@ -48,6 +50,13 @@ final class TrickTakingHostRuntime {
       TrickTakingPrivateView> host;
   final Uri hostUri;
   final String certificateSha256;
+  final TrickTakingTitleMatch match;
+  TrickMatchState matchState;
+  TrickScoreResult? _lastRoundScore;
+
+  int get currentRoundNumber => matchState.roundsPlayed + 1;
+  bool get isMatchComplete => matchState.isComplete;
+  TrickScoreResult? get lastRoundScore => _lastRoundScore;
 
   List<TrickTakingSeatInvite>? _seatInvites;
 
@@ -143,6 +152,10 @@ final class TrickTakingHostRuntime {
       securityContext: securityContext,
       requireTls: true,
     );
+    final match = _createTitleMatch(
+      launch,
+      gameSession.table.seats.map((seat) => seat.id).toList(growable: false),
+    );
     return TrickTakingHostRuntime._(
       session: gameSession,
       host: protocolHost,
@@ -154,6 +167,8 @@ final class TrickTakingHostRuntime {
       ),
       certificateSha256: fingerprint,
       launch: launch,
+      match: match,
+      matchState: match.initialState,
     );
   }
 
@@ -181,12 +196,56 @@ final class TrickTakingHostRuntime {
     return invites;
   }
 
-  /// Scores the completed round using the title's configured strategy.
-  TrickScoreResult scoreCompletedRound() {
+  /// Scores the completed round and carries totals/bags into match state.
+  ///
+  /// Repeated calls are idempotent so the host UI can poll the live session.
+  TrickScoreResult recordCompletedRound() {
+    final cached = _lastRoundScore;
+    if (cached != null) return cached;
     if (!session.state.isFinished) {
       throw StateError('The trick-taking round is not finished yet.');
     }
-    return launch.scoring.score(TrickRoundResult.fromState(session.state));
+    final result = match.scoring.score(
+      TrickRoundResult.fromState(
+        session.state,
+        existingBags: matchState.bags,
+      ),
+    );
+    matchState = match.recordCompletedRound(matchState, session.state);
+    _lastRoundScore = result;
+    return result;
+  }
+
+  /// Starts the next round in the same authoritative table and protocol hub.
+  ///
+  /// Connected phones keep their pairing and receive the new private hands in
+  /// a refreshed snapshot. Hearts pass direction is selected by match round.
+  Future<void> startNextRound({int? nowEpochMs}) async {
+    if (_lastRoundScore == null || !session.state.isFinished) {
+      throw StateError('Record the completed round before starting another.');
+    }
+    if (matchState.isComplete) {
+      throw StateError('The match is complete; no further round can start.');
+    }
+    final preset = match.presetForRound(matchState);
+    final timestamp = nowEpochMs ?? DateTime.now().millisecondsSinceEpoch;
+    session.startNextRound(
+      playerId: session.table.hostPlayerId,
+      nextDefinition: preset.game,
+      nowEpochMs: timestamp,
+    );
+    _lastRoundScore = null;
+    await host.publishEvents([
+      GameEvent<Object?>(
+        type: 'trick-match-round-started',
+        payload: {
+          'round': currentRoundNumber,
+          'title': launch.info.id,
+          'heartsPassDirection': preset.game.rules.passDirection.name,
+        },
+        audience: const PublicAudience(),
+      ),
+    ]);
   }
 
   /// Issues a fresh five-minute ticket for each seat without restarting the round.
@@ -197,3 +256,16 @@ final class TrickTakingHostRuntime {
 
   Future<void> close() => host.close();
 }
+
+TrickTakingTitleMatch _createTitleMatch(
+  TrickTakingGameLaunch launch,
+  List<SeatId> seats,
+) =>
+    switch (launch.info.id) {
+      'call-break' => TrickTakingTitleMatch.callBreak(seats: seats),
+      'spades' => TrickTakingTitleMatch.spades(seats: seats),
+      'hearts' => TrickTakingTitleMatch.hearts(seats: seats),
+      _ => throw ArgumentError(
+          'No match scoring flow is configured for ${launch.info.id}.',
+        ),
+    };
