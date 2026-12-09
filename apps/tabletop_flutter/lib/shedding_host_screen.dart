@@ -311,6 +311,14 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
                   : 'QR tickets expire at ${TimeOfDay.fromDateTime(expiry).format(context)}.',
               style: const TextStyle(color: Color(0xFF68716C)),
             ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => setState(() {
+                _invites = runtime.refreshSeatInvites();
+              }),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Refresh all seat QR codes'),
+            ),
             const SizedBox(height: 12),
             LayoutBuilder(
               builder: (context, constraints) {
