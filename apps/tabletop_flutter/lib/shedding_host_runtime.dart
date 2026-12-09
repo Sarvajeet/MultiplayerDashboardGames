@@ -183,6 +183,12 @@ final class SheddingHostRuntime {
     return invites;
   }
 
+  /// Issues a fresh five-minute ticket for each seat without restarting the game.
+  List<SheddingSeatInvite> refreshSeatInvites() {
+    _seatInvites = null;
+    return createSeatInvites();
+  }
+
   Future<void> close() => host.close();
 }
 
