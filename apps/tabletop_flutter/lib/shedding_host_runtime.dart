@@ -67,7 +67,7 @@ final class SheddingHostRuntime {
     if (match == null) {
       throw const FormatException('Certificate PEM block was not found.');
     }
-    final encoded = match.group(1)!.replaceAll(RegExp(r'\\s'), '');
+    final encoded = match.group(1)!.replaceAll(RegExp(r'\s'), '');
     final der = base64.decode(base64.normalize(encoded));
     return sha256.convert(der).toString();
   }
