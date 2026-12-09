@@ -10,4 +10,5 @@ export 'src/rng.dart';
 
 export 'src/card_primitives.dart';
 export 'src/table_session.dart';
+export 'src/table_session_snapshot.dart';
 export 'src/board_primitives.dart';
