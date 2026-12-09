@@ -424,5 +424,81 @@ void main() {
         throwsArgumentError,
       );
     });
+
+    test('checkpoints and restores state, table metadata and RNG position', () {
+      final game = AuthoritativeGameSession<int, _Action, int, String>.start(
+        lobby: _readyLobby(),
+        definition: _TinyGame(),
+        seed: 991,
+        nowEpochMs: 104,
+      );
+      final first = game.submitAction(
+        playerId: 'player-host',
+        expectedVersion: game.stateVersion,
+        action: _Action.increment,
+        nowEpochMs: 105,
+      );
+      expect(first.accepted, isTrue);
+
+      final snapshot = game.createSnapshot(
+        encodeState: (state) => {'counter': state},
+        metadata: {'matchRoundsPlayed': 2},
+      );
+      final restored = AuthoritativeGameSession<int, _Action, int, String>
+          .restoreFromSnapshot(
+        snapshot: snapshot,
+        definition: _TinyGame(),
+        decodeState: (state) => state['counter']! as int,
+      );
+
+      expect(restored.table.id, game.table.id);
+      expect(restored.table.version, game.table.version);
+      expect(restored.table.seats.map((seat) => seat.playerId),
+          game.table.seats.map((seat) => seat.playerId));
+      expect(restored.state, game.state);
+      expect(restored.status, game.status);
+      expect(snapshot['metadata'], {'matchRoundsPlayed': 2});
+
+      final originalNext = game.submitAction(
+        playerId: 'player-host',
+        expectedVersion: game.stateVersion,
+        action: _Action.increment,
+        nowEpochMs: 106,
+      );
+      final restoredNext = restored.submitAction(
+        playerId: 'player-host',
+        expectedVersion: restored.stateVersion,
+        action: _Action.increment,
+        nowEpochMs: 106,
+      );
+      expect(restoredNext.accepted, isTrue);
+      expect(originalNext.stateVersion, restoredNext.stateVersion);
+      expect(restored.state, game.state);
+      expect(
+        restored.createSnapshot(encodeState: (state) => {'counter': state})['rng'],
+        game.createSnapshot(encodeState: (state) => {'counter': state})['rng'],
+      );
+    });
+
+    test('rejects snapshots from a different game version', () {
+      final game = AuthoritativeGameSession<int, _Action, int, String>.start(
+        lobby: _readyLobby(),
+        definition: _TinyGame(),
+        seed: 992,
+        nowEpochMs: 104,
+      );
+      final snapshot = game.createSnapshot(
+        encodeState: (state) => {'counter': state},
+      );
+      expect(
+        () => AuthoritativeGameSession<int, _Action, int, String>
+            .restoreFromSnapshot(
+          snapshot: snapshot,
+          definition: _OtherTinyGame(),
+          decodeState: (state) => state['counter']! as int,
+        ),
+        throwsArgumentError,
+      );
+    });
   });
 }
