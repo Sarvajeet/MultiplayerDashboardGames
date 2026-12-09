@@ -299,7 +299,10 @@ class _TrickTakingHostSetupScreenState
               ),
             ),
             const SizedBox(height: 18),
-            _TrickTakingHostBoard(data: data),
+            _TrickTakingHostBoard(
+              data: data,
+              heartsMode: widget.launch.info.id == 'hearts',
+            ),
             if (_roundScore != null) ...[
               const SizedBox(height: 12),
               _RoundScorePanel(result: _roundScore!),
@@ -401,9 +404,13 @@ class _TrickTakingSeatInviteCard extends StatelessWidget {
 }
 
 class _TrickTakingHostBoard extends StatelessWidget {
-  const _TrickTakingHostBoard({required this.data});
+  const _TrickTakingHostBoard({
+    required this.data,
+    required this.heartsMode,
+  });
 
   final Map<String, dynamic> data;
+  final bool heartsMode;
 
   @override
   Widget build(BuildContext context) {
@@ -476,8 +483,7 @@ class _TrickTakingHostBoard extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: counts.entries.map((entry) {
-              final isHearts = widgetGameIdIsHearts(data);
-              final score = isHearts
+              final score = heartsMode
                   ? hearts[entry.key] ?? 0
                   : tricks[entry.key] ?? 0;
               final bid = bids[entry.key];
@@ -505,13 +511,6 @@ class _TrickTakingHostBoard extends StatelessWidget {
     );
   }
 }
-
-// The round board can infer Hearts from its public penalty metadata. Hearts
-// is the only preset that exposes a Queen of Spades capture field and captures
-// hearts during tricks.
-bool widgetGameIdIsHearts(Map<String, dynamic> data) =>
-    data['queenOfSpadesCapturedBy'] != null ||
-    (data['phase'] == TrickTakingPhase.passing.name);
 
 class _HostMetric extends StatelessWidget {
   const _HostMetric({required this.label, required this.value});
