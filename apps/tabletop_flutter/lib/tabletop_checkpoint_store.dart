@@ -54,6 +54,7 @@ final class FileTabletopCheckpointStore {
     }
 
     await directory.create(recursive: true);
+    await _recoverInterruptedWrite(tableId);
     final target = _file(tableId);
     final pending = File('${target.path}.pending');
     final backup = File('${target.path}.backup');
@@ -86,6 +87,7 @@ final class FileTabletopCheckpointStore {
   /// Returns null when no checkpoint exists for [tableId].
   Future<Map<String, Object?>?> load(String tableId) async {
     _validateTableId(tableId);
+    await _recoverInterruptedWrite(tableId);
     final file = _file(tableId);
     if (!await file.exists()) return null;
 
@@ -103,7 +105,7 @@ final class FileTabletopCheckpointStore {
   /// Lists saved table ids, newest checkpoint first.
   Future<List<String>> listTableIds() async {
     if (!await directory.exists()) return const [];
-    final entries = <MapEntry<DateTime, String>>[];
+    final candidateIds = <String>{};
     await for (final entity in directory.list(followLinks: false)) {
       if (entity is! File) continue;
       final name = entity.uri.pathSegments.isEmpty
@@ -111,15 +113,33 @@ final class FileTabletopCheckpointStore {
           : entity.uri.pathSegments.last;
       const prefix = 'tabletop-';
       const suffix = '.checkpoint';
-      if (!name.startsWith(prefix) || !name.endsWith(suffix)) continue;
-      final tableId = name.substring(prefix.length, name.length - suffix.length);
+      const backupSuffix = '.checkpoint.backup';
+      String? tableId;
+      if (name.startsWith(prefix) && name.endsWith(backupSuffix)) {
+        tableId = name.substring(
+          prefix.length,
+          name.length - backupSuffix.length,
+        );
+      } else if (name.startsWith(prefix) && name.endsWith(suffix)) {
+        tableId = name.substring(prefix.length, name.length - suffix.length);
+      }
+      if (tableId == null) continue;
       try {
         _validateTableId(tableId);
       } on ArgumentError {
         continue;
       }
-      final stat = await entity.stat();
-      entries.add(MapEntry(stat.modified, tableId));
+      candidateIds.add(tableId);
+    }
+
+    final entries = <MapEntry<DateTime, String>>[];
+    for (final tableId in candidateIds) {
+      await _recoverInterruptedWrite(tableId);
+      final file = _file(tableId);
+      if (await file.exists()) {
+        final stat = await file.stat();
+        entries.add(MapEntry(stat.modified, tableId));
+      }
     }
     entries.sort((first, second) => second.key.compareTo(first.key));
     return entries.map((entry) => entry.value).toList(growable: false);
@@ -131,6 +151,26 @@ final class FileTabletopCheckpointStore {
     if (!await file.exists()) return false;
     await file.delete();
     return true;
+  }
+
+  /// Repairs the two rename windows used by [save] after a process crash.
+  ///
+  /// If the old checkpoint was moved aside but the new file was not installed,
+  /// restore the old checkpoint. If the new file is already installed, keep it
+  /// and discard the stale backup. An uncommitted pending file is discarded.
+  Future<void> _recoverInterruptedWrite(String tableId) async {
+    final target = _file(tableId);
+    final pending = File('${target.path}.pending');
+    final backup = File('${target.path}.backup');
+    final targetExists = await target.exists();
+    final backupExists = await backup.exists();
+
+    if (!targetExists && backupExists) {
+      await backup.rename(target.path);
+    } else if (targetExists && backupExists) {
+      await backup.delete();
+    }
+    if (await pending.exists()) await pending.delete();
   }
 
   File _file(String tableId) => File(
