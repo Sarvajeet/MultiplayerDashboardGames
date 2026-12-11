@@ -147,10 +147,20 @@ final class FileTabletopCheckpointStore {
 
   Future<bool> delete(String tableId) async {
     _validateTableId(tableId);
-    final file = _file(tableId);
-    if (!await file.exists()) return false;
-    await file.delete();
-    return true;
+    final target = _file(tableId);
+    final files = [
+      target,
+      File('${target.path}.backup'),
+      File('${target.path}.pending'),
+    ];
+    var deleted = false;
+    for (final file in files) {
+      if (await file.exists()) {
+        await file.delete();
+        deleted = true;
+      }
+    }
+    return deleted;
   }
 
   /// Repairs the two rename windows used by [save] after a process crash.
