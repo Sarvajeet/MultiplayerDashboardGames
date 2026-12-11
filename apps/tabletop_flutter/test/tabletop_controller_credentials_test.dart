@@ -35,7 +35,7 @@ void main() {
       );
       final credential = TabletopControllerCredential.fromWelcome(
         hostUri: Uri.parse('wss://192.168.1.20:4567/ws'),
-        certificateSha256: 'AA:' * 0 + List<String>.filled(64, 'A').join(),
+        certificateSha256: List<String>.filled(64, 'A').join(),
         welcome: welcome,
       );
 
