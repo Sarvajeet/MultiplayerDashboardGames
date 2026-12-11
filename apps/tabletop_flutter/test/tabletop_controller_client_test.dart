@@ -105,6 +105,17 @@ void main() {
         expect(client.welcome.seatId, credential.seatId);
         expect(client.welcome.sessionToken, rotatedToken);
         expect(client.welcome.stateVersion, 22);
+
+        await client.submitAction(
+          baseVersion: 22,
+          encodedAction: [1, 2, 3],
+          clientActionId: 'stable-replay-id',
+        );
+        expect(await incoming.moveNext(), isTrue);
+        final replayable = incoming.current.body as ActionRequest;
+        expect(replayable.clientActionId, 'stable-replay-id');
+        expect(replayable.baseVersion, 22);
+        expect(replayable.action, [1, 2, 3]);
       } finally {
         await incoming.cancel();
         if (client != null) await client.close();
