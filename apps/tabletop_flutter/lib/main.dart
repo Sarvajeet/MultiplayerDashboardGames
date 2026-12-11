@@ -558,7 +558,7 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
         encodedAction: pending.encodedAction,
         clientActionId: pending.clientActionId,
       );
-      if (mounted) {
+      if (mounted && identical(_pendingAction, pending)) {
         setState(() {
           _status = 'Checking whether your previous move was received…';
           _submitting = true;
