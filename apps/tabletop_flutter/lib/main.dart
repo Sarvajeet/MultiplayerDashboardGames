@@ -519,6 +519,7 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
       final credential = TabletopControllerCredential.fromWelcome(
         hostUri: hostUri,
         certificateSha256: invite.certificateSha256,
+        gameId: widget.launch.info.id,
         welcome: client.welcome,
       );
       await _credentialStore.save(credential);
@@ -554,12 +555,18 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
       if (credential == null) {
         throw StateError('No saved seat is available on this device.');
       }
+      if (credential.gameId != widget.launch.info.id) {
+        throw StateError(
+          'The saved seat belongs to ${credential.gameId}, not ${widget.launch.info.id}.',
+        );
+      }
       client = await TabletopControllerClient.connectWithResume(
         credential: credential,
       );
       final rotatedCredential = TabletopControllerCredential.fromWelcome(
         hostUri: credential.hostUri,
         certificateSha256: credential.certificateSha256,
+        gameId: credential.gameId,
         welcome: client.welcome,
       );
       await _credentialStore.save(rotatedCredential);
