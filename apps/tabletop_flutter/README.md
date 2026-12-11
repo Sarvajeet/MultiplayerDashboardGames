@@ -27,7 +27,10 @@ From this directory:
 - **Pairing:** Each seat has an individual one-use QR invite. On the phone tap
   **Scan seat QR**. The scanner validates the invite, fills the secure host
   address and certificate pin, and then performs the Challenge/Hello/Welcome
-  HMAC pairing handshake.
+  HMAC pairing handshake. After Welcome, the phone stores its rotating resume
+  token, seat and TLS pin in platform secure storage. Use **Reconnect saved
+  seat** after a host restart; the token rotates again on successful resume.
+  **Forget saved seat** removes the credential from this phone.
 - **Round progression:** After a trick-taking round ends, the host shows the
   round score and cumulative match totals. Use **Start round N** to continue.
   The same table, seat identities, paired phones and protocol session remain
@@ -68,8 +71,12 @@ polls the authoritative state every second and saves changed versions through
 secure storage. Checkpoints live under the app-private support directory. Use
 **Restore saved table** with the same TLS certificate/private key to rebind the
 saved table, port and pairing registry; paired phones can resume with their
-rotating tokens. There is a small crash window of up to roughly one polling
-interval after an action. The shedding family still needs its own state codec.
+rotating tokens. Phones retain these tokens in Android Keystore/iOS Keychain
+through Flutter secure storage and expose a **Reconnect saved seat** action.
+The host's pairing revision is part of the checkpoint trigger, so a fresh or
+rotated token is saved even when the board state did not change. There is a
+small crash window of up to roughly one polling interval after an action or
+pairing change. The shedding family still needs its own state codec.
 Pairing checkpoints contain unused invite secrets and are encrypted at rest;
 any handshake challenge in progress is invalidated by restore. Cloud relay
 remains future work.
