@@ -64,19 +64,19 @@ The Flutter project includes an in-app camera scanner. Android camera
 permission is handled by the scanner plugin. An iOS build also needs the camera
 usage description in the native Info.plist.
 
-The host remains local-network oriented. The trick-taking family has a
-versioned private round/match/score checkpoint codec. The live host screen now
-polls the authoritative state every second and saves changed versions through
-`FileTabletopCheckpointStore`, which uses AES-256-GCM and a key held by Flutter
-secure storage. Checkpoints live under the app-private support directory. Use
-**Restore saved table** with the same TLS certificate/private key to rebind the
-saved table, port and pairing registry; paired phones can resume with their
-rotating tokens. Phones retain these tokens in Android Keystore/iOS Keychain
-through Flutter secure storage and expose a **Reconnect saved seat** action.
-The host's pairing revision is part of the checkpoint trigger, so a fresh or
-rotated token is saved even when the board state did not change. There is a
-small crash window of up to roughly one polling interval after an action or
-pairing change. The shedding family still needs its own state codec.
-Pairing checkpoints contain unused invite secrets and are encrypted at rest;
-any handshake challenge in progress is invalidated by restore. Cloud relay
-remains future work.
+The host remains local-network oriented. Both game families now have versioned
+private checkpoints: shedding saves every hand and pile; trick-taking saves the
+round, cumulative match totals, Spades bags and Hearts pass state. The live host
+screens poll the authoritative state every second and save changed versions
+through `FileTabletopCheckpointStore`, which uses AES-256-GCM and a key held by
+Flutter secure storage. Checkpoints live under the app-private support
+directory. Use **Restore saved table** with the same TLS certificate/private
+key to rebind the saved table, port and pairing registry; paired phones can
+resume with their rotating tokens. Phones retain these tokens in Android
+Keystore/iOS Keychain through Flutter secure storage and expose a **Reconnect
+saved seat** action. The host's pairing revision is part of the checkpoint
+trigger, so a fresh or rotated token is saved even when the board state did not
+change. There is a small crash window of up to roughly one polling interval
+after an action or pairing change. Pairing checkpoints contain unused invite
+secrets and are encrypted at rest; any handshake challenge in progress is
+invalidated by restore. Cloud relay remains future work.
