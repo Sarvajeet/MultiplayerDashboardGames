@@ -172,9 +172,6 @@ class _TrickTakingHostSetupScreenState
         path: savedHostUri.path.isEmpty ? '/ws' : savedHostUri.path,
       );
       final restoredRuntime = runtime;
-      if (restoredRuntime == null) {
-        throw StateError('The saved host runtime could not be restored.');
-      }
       final invites = restoredRuntime.createSeatInvites();
       if (!mounted) {
         await restoredRuntime.close();
