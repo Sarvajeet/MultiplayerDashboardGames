@@ -6,12 +6,12 @@ import 'package:crypto/crypto.dart';
 import 'package:tt_protocol/tt_protocol.dart';
 import 'package:tt_transport/tt_transport.dart';
 
+import 'tabletop_controller_credentials.dart';
+
 typedef TabletopTransportConnector = Future<TransportConnection> Function(Uri uri);
 
-/// Authenticates a phone controller against a host-issued QR invite.
-///
-/// The transport remains game-agnostic. The invite may pin a self-signed host
-/// certificate so local-network sessions do not need an insecure ws:// mode.
+/// Authenticates a phone controller against a host-issued QR invite or resumes
+/// a previously paired seat using its rotating secure-storage token.
 final class TabletopControllerClient {
   TabletopControllerClient._({
     required this.peer,
@@ -46,16 +46,59 @@ final class TabletopControllerClient {
       throw ArgumentError('Use a trusted wss:// host outside loopback.');
     }
     final invite = _parseInvite(invitePayload);
+    return _connect(
+      hostUri: hostUri,
+      certificateSha256: invite.certificateSha256,
+      pairingTicketId: invite.ticketId,
+      pairingSecret: invite.secret,
+      connector: connector,
+      clientVersion: clientVersion,
+    );
+  }
+
+  /// Reconnects with the seat token stored after the previous Welcome.
+  ///
+  /// The host rotates the token on successful use. Persist the returned
+  /// [welcome] immediately, replacing the credential supplied here.
+  static Future<TabletopControllerClient> connectWithResume({
+    required TabletopControllerCredential credential,
+    TabletopTransportConnector? connector,
+    String clientVersion = '0.1.0',
+  }) =>
+      _connect(
+        hostUri: credential.hostUri,
+        certificateSha256: credential.certificateSha256,
+        sessionToken: credential.sessionToken,
+        expectedSessionId: credential.sessionId,
+        expectedSeatId: credential.seatId,
+        connector: connector,
+        clientVersion: clientVersion,
+      );
+
+  static Future<TabletopControllerClient> _connect({
+    required Uri hostUri,
+    required String certificateSha256,
+    String? pairingTicketId,
+    List<int>? pairingSecret,
+    List<int>? sessionToken,
+    String? expectedSessionId,
+    String? expectedSeatId,
+    TabletopTransportConnector? connector,
+    required String clientVersion,
+  }) async {
+    if ((sessionToken == null) ==
+        (pairingTicketId == null || pairingSecret == null)) {
+      throw ArgumentError('Provide either pairing credentials or a resume token.');
+    }
     final transport = connector != null
         ? await connector(hostUri)
         : await WebSocketClient.connect(
             hostUri,
-            certificateValidator: invite.certificateSha256 == null
-                ? null
-                : (certificate) => _constantTimeFingerprintEquals(
-                      sha256.convert(certificate.der).toString(),
-                      invite.certificateSha256!,
-                    ),
+            certificateValidator: (certificate) =>
+                _constantTimeFingerprintEquals(
+              sha256.convert(certificate.der).toString(),
+              certificateSha256,
+            ),
           );
     final peer = ProtocolPeer(transport);
     final incoming = StreamIterator<Envelope>(peer.messages);
@@ -76,24 +119,38 @@ final class TabletopControllerClient {
           'Unsupported host protocol version ${body.protocolMajor}.',
         );
       }
-      final proof = PairingAuthority.createProofFromQrPayload(
-        ticketId: invite.ticketId,
-        secret: invite.secret,
-        challenge: body,
-        protocolMajor: protocolMajor,
-      );
+
+      if (sessionToken != null && body.sessionId != expectedSessionId) {
+        throw StateError(
+          'The saved seat credential belongs to a different table session.',
+        );
+      }
+
+      final hello = sessionToken != null
+          ? Hello(
+              clientVersion: clientVersion,
+              minProtocolMajor: protocolMajor,
+              maxProtocolMajor: protocolMajor,
+              sessionToken: sessionToken,
+            )
+          : Hello(
+              clientVersion: clientVersion,
+              minProtocolMajor: protocolMajor,
+              maxProtocolMajor: protocolMajor,
+              pairingTicketId: pairingTicketId!,
+              challengeId: body.challengeId,
+              pairingProof: PairingAuthority.createProofFromQrPayload(
+                ticketId: pairingTicketId,
+                secret: pairingSecret!,
+                challenge: body,
+                protocolMajor: protocolMajor,
+              ),
+            );
       await peer.send(Envelope(
         protocolMajor: protocolMajor,
         sequence: 1,
         acknowledgement: challengeEnvelope.sequence,
-        body: Hello(
-          clientVersion: clientVersion,
-          minProtocolMajor: protocolMajor,
-          maxProtocolMajor: protocolMajor,
-          pairingTicketId: invite.ticketId,
-          challengeId: body.challengeId,
-          pairingProof: proof,
-        ),
+        body: hello,
       ));
       if (!await incoming.moveNext().timeout(const Duration(seconds: 10))) {
         throw StateError('Host closed before pairing completed.');
@@ -108,6 +165,11 @@ final class TabletopControllerClient {
         throw FormatException(
           'Expected pairing welcome, received ${response.runtimeType}.',
         );
+      }
+      if (expectedSessionId != null &&
+          (response.sessionId != expectedSessionId ||
+              response.seatId != expectedSeatId)) {
+        throw StateError('Host resumed a different table seat.');
       }
       final client = TabletopControllerClient._(
         peer: peer,
@@ -144,17 +206,13 @@ final class TabletopControllerClient {
     }
 
     final fingerprintValue = decoded['certificateSha256'];
-    if (fingerprintValue != null &&
-        (fingerprintValue is! String ||
-            !RegExp(r'^[0-9a-fA-F:]{64,95}$')
-                .hasMatch(fingerprintValue))) {
+    if (fingerprintValue is! String ||
+        !RegExp(r'^[0-9a-fA-F:]{64,95}$').hasMatch(fingerprintValue)) {
       throw const FormatException(
         'Invite certificate fingerprint is invalid.',
       );
     }
-    final fingerprint = fingerprintValue is String
-        ? fingerprintValue.replaceAll(':', '').toLowerCase()
-        : null;
+    final fingerprint = fingerprintValue.replaceAll(':', '').toLowerCase();
     return _InviteData(ticketId, bytes, fingerprint);
   }
 
@@ -209,7 +267,7 @@ final class _InviteData {
   const _InviteData(this.ticketId, this.secret, this.certificateSha256);
   final String ticketId;
   final List<int> secret;
-  final String? certificateSha256;
+  final String certificateSha256;
 }
 
 bool _constantTimeFingerprintEquals(String actual, String expected) {
