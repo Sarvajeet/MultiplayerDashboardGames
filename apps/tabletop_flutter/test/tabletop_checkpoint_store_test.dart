@@ -116,6 +116,25 @@ void main() {
       expect(await store.load('table-a'), isNull);
     });
 
+    test('delete removes checkpoint, backup and pending recovery files',
+        () async {
+      const tableId = 'table-delete';
+      await store.save(tableId, {
+        'table': {'id': tableId},
+      });
+      final target = File('${directory.path}/tabletop-$tableId.checkpoint');
+      final backup = File('${target.path}.backup');
+      final pending = File('${target.path}.pending');
+      await target.rename(backup.path);
+      await pending.writeAsString('pending');
+
+      expect(await store.delete(tableId), isTrue);
+      expect(await store.listTableIds(), isEmpty);
+      expect(await backup.exists(), isFalse);
+      expect(await pending.exists(), isFalse);
+      expect(await store.delete(tableId), isFalse);
+    });
+
     test('rejects path traversal table identifiers', () async {
       await expectLater(store.load('../escape'), throwsArgumentError);
       await expectLater(store.delete('bad/id'), throwsArgumentError);
