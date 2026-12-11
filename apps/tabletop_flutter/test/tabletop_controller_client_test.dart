@@ -114,7 +114,7 @@ void main() {
     test('refuses to send a token to a different table session', () async {
       final pair = _MemoryTransport.pair();
       final server = ProtocolPeer(pair.$2);
-      final wrongSession = 'another-table';
+      const wrongSession = 'another-table';
       await server.sendNext(
         protocolMajor: 1,
         acknowledgement: 0,
