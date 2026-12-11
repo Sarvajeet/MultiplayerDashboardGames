@@ -36,6 +36,7 @@ void main() {
       final credential = TabletopControllerCredential.fromWelcome(
         hostUri: Uri.parse('wss://192.168.1.20:4567/ws'),
         certificateSha256: List<String>.filled(64, 'A').join(),
+        gameId: 'hearts',
         welcome: welcome,
       );
 
@@ -54,6 +55,7 @@ void main() {
       final first = TabletopControllerCredential(
         hostUri: Uri.parse('wss://table.local:4567/ws'),
         certificateSha256: List<String>.filled(64, 'b').join(),
+        gameId: 'spades',
         sessionId: 'table-123',
         seatId: 'seat-1',
         sessionToken: List<int>.filled(32, 1),
@@ -61,6 +63,7 @@ void main() {
       final rotated = TabletopControllerCredential(
         hostUri: first.hostUri,
         certificateSha256: first.certificateSha256,
+        gameId: first.gameId,
         sessionId: first.sessionId,
         seatId: first.seatId,
         sessionToken: List<int>.filled(32, 2),
@@ -76,6 +79,7 @@ void main() {
       final credential = TabletopControllerCredential(
         hostUri: Uri.parse('wss://table.local:4567/ws'),
         certificateSha256: List<String>.filled(64, 'c').join(),
+        gameId: 'call-break',
         sessionId: 'table-123',
         seatId: 'seat-1',
         sessionToken: List<int>.filled(32, 3),
