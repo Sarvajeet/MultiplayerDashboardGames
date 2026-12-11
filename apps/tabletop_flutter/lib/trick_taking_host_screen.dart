@@ -144,7 +144,7 @@ class _TrickTakingHostSetupScreenState
       }
       if (selectedSnapshot == null) {
         throw StateError(
-          'No saved ' + widget.launch.info.name + ' table was found on this device.',
+          'No saved ${widget.launch.info.name} table was found on this device.',
         );
       }
 
