@@ -80,3 +80,14 @@ change. There is a small crash window of up to roughly one polling interval
 after an action or pairing change. Pairing checkpoints contain unused invite
 secrets and are encrypted at rest; any handshake challenge in progress is
 invalidated by restore. Cloud relay remains future work.
+
+
+## Saved table dashboard
+
+The host setup screen includes a **Saved tables** panel for the selected game.
+It lists encrypted checkpoints stored on the current device, supports custom
+display names, and can resume a selected table or delete its local recovery
+data. The default name is derived from the game and table id. Deleting a saved
+table removes its checkpoint and any interrupted-write backup files. Renaming
+changes only the encrypted checkpoint metadata; it does not alter the table id,
+seat assignments, game state or pairing credentials.
