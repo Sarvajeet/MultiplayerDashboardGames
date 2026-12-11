@@ -8,6 +8,7 @@ import 'invite_qr_scanner.dart';
 import 'tabletop_checkpoint_protection.dart';
 import 'tabletop_controller_credentials.dart';
 import 'tabletop_controller_reconnect.dart';
+import 'tabletop_pending_action_store.dart';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -399,6 +400,9 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
   late final _credentialStore = TabletopControllerCredentialStore(
     keyStore: FlutterSecureTabletopKeyStore(),
   );
+  late final _pendingStore = TabletopPendingActionStore(
+    keyStore: FlutterSecureTabletopKeyStore(),
+  );
   TabletopControllerClient? _client;
   StreamSubscription<Envelope>? _subscription;
   Snapshot? _snapshot;
@@ -504,6 +508,7 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
               body.clientActionId == pending.clientActionId) {
             _pendingAction = null;
             _submitting = false;
+            unawaited(_pendingStore.clear());
           }
           _status = body.accepted
               ? 'Move accepted'
@@ -584,12 +589,25 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
         _pendingAction != null) {
       return;
     }
+    final credential = await _credentialStore.read();
+    if (credential == null || credential.sessionId.isEmpty) {
+      if (mounted) setState(() => _error = 'Secure seat credentials are unavailable. Reconnect before sending a move.');
+      return;
+    }
     final pending = _PendingTabletopAction(
       clientActionId:
           'phone-${DateTime.now().microsecondsSinceEpoch}-${++_actionSequence}',
       baseVersion: snapshot.stateVersion,
       encodedAction: encodedAction,
     );
+    await _pendingStore.save(TabletopPendingAction(
+      gameId: credential.gameId,
+      sessionId: credential.sessionId,
+      seatId: credential.seatId,
+      clientActionId: pending.clientActionId,
+      baseVersion: pending.baseVersion,
+      encodedAction: pending.encodedAction,
+    ));
     setState(() {
       _pendingAction = pending;
       _submitting = true;
@@ -676,6 +694,19 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
           'The saved seat belongs to ${credential.gameId}, not ${widget.launch.info.id}.',
         );
       }
+      final restoredPending = await _pendingStore.readFor(
+        gameId: credential.gameId,
+        sessionId: credential.sessionId,
+        seatId: credential.seatId,
+      );
+      if (_pendingAction == null && restoredPending != null) {
+        _pendingAction = _PendingTabletopAction(
+          clientActionId: restoredPending.clientActionId,
+          baseVersion: restoredPending.baseVersion,
+          encodedAction: restoredPending.encodedAction,
+        );
+        _submitting = true;
+      }
       client = await TabletopControllerReconnectManager(
         credentialStore: _credentialStore,
         onRetry: (attempt, delay) {
@@ -709,6 +740,7 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
 
   Future<void> _forgetSavedSeat() async {
     await _credentialStore.clear();
+    await _pendingStore.clear();
     if (mounted) {
       setState(() {
         _status = 'Saved seat credential forgotten on this device';
