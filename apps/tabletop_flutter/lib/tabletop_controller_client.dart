@@ -10,6 +10,24 @@ import 'tabletop_controller_credentials.dart';
 
 typedef TabletopTransportConnector = Future<TransportConnection> Function(Uri uri);
 
+/// A terminal pairing failure. The saved credential must not be retried.
+final class TabletopControllerPairingException implements Exception {
+  const TabletopControllerPairingException(this.failure);
+
+  /// Host-provided PairingFailure enum name, or 'unknown'.
+  final String failure;
+
+  bool get requiresNewInvite =>
+      failure == 'invalidSessionToken' ||
+      failure == 'sessionTokenExpired' ||
+      failure == 'invalidTicket' ||
+      failure == 'ticketExpired' ||
+      failure == 'protocolMismatch';
+
+  @override
+  String toString() => 'Controller pairing failed: $failure';
+}
+
 /// Authenticates a phone controller against a host-issued QR invite or resumes
 /// a previously paired seat using its rotating secure-storage token.
 final class TabletopControllerClient {
@@ -157,8 +175,8 @@ final class TabletopControllerClient {
       }
       final response = incoming.current.body;
       if (response is Notice && response.kind == 'pairing-rejected') {
-        throw StateError(
-          'Pairing rejected: ${response.arguments.join(', ')}',
+        throw TabletopControllerPairingException(
+          response.arguments.isEmpty ? 'unknown' : response.arguments.first,
         );
       }
       if (response is! Welcome) {
