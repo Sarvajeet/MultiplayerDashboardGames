@@ -12,6 +12,7 @@ import 'package:tt_shedding/tt_shedding.dart';
 import 'shedding_host_runtime.dart';
 import 'tabletop_host_security.dart';
 import 'tabletop_checkpoint_store.dart';
+import 'saved_tables_panel.dart';
 
 /// Secure host setup and live public board for shedding-family games.
 class SheddingHostSetupScreen extends StatefulWidget {
@@ -102,7 +103,7 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
     });
   }
 
-  Future<void> _resumeSavedTable() async {
+  Future<void> _resumeSavedTable([String? requestedTableId]) async {
     setState(() {
       _resuming = true;
       _error = null;
@@ -112,6 +113,7 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
       final store = await _ensureCheckpointStore();
       Map<String, Object?>? selectedSnapshot;
       for (final tableId in await store.listTableIds()) {
+        if (requestedTableId != null && tableId != requestedTableId) continue;
         final candidate = await store.load(tableId);
         if (candidate == null) continue;
         final rawMetadata = candidate['metadata'];
@@ -386,6 +388,12 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
                     style: const TextStyle(color: Color(0xFFB3261E))),
               ],
               const SizedBox(height: 10),
+              SavedTablesPanel(
+                titleId: widget.launch.info.id,
+                enabled: !_starting && !_resuming,
+                onResume: _resumeSavedTable,
+              ),
+              const SizedBox(height: 12),
               const Text(
                 'The private key is used only in memory to start this host. '
                 'It is not added to the QR invite or sent to player phones.',
