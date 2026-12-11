@@ -380,6 +380,19 @@ class ControllerJoinScreen extends StatefulWidget {
   State<ControllerJoinScreen> createState() => _ControllerJoinScreenState();
 }
 
+final class _PendingTabletopAction {
+  _PendingTabletopAction({
+    required this.clientActionId,
+    required this.baseVersion,
+    required List<int> encodedAction,
+  }) : encodedAction = List<int>.unmodifiable(encodedAction);
+
+  final String clientActionId;
+  final int baseVersion;
+  final List<int> encodedAction;
+  bool replayedOnCurrentConnection = false;
+}
+
 class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
   final _host = TextEditingController();
   final _invite = TextEditingController();
@@ -394,6 +407,8 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
   bool _connecting = false;
   bool _submitting = false;
   Set<String> _selectedPassCardIds = {};
+  _PendingTabletopAction? _pendingAction;
+  int _actionSequence = 0;
 
   Map<String, dynamic>? _view(List<int> bytes, {required String schema}) {
     if (bytes.isEmpty) return null;
@@ -456,19 +471,40 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
     TabletopControllerClient client, {
     required String connectedLabel,
   }) {
+    _subscription?.cancel();
     _client = client;
     _subscription = client.messages.listen((envelope) {
       if (!mounted) return;
+      _PendingTabletopAction? replay;
       setState(() {
         final body = envelope.body;
         if (body is Snapshot) {
-          _snapshot = body;
+          if (_snapshot == null ||
+              body.stateVersion >= _snapshot!.stateVersion) {
+            _snapshot = body;
+          }
           _status = 'Live · state version ${body.stateVersion}';
-          _submitting = false;
+          _submitting = _pendingAction != null;
           _error = null;
+          final pending = _pendingAction;
+          if (pending != null && !pending.replayedOnCurrentConnection) {
+            pending.replayedOnCurrentConnection = true;
+            replay = pending;
+          }
         } else if (body is EventBatch) {
-          _status = 'Table updated · state version ${body.stateVersion}';
+          if (_snapshot != null &&
+              body.stateVersion > _snapshot!.stateVersion + 1) {
+            _status = 'State gap detected · refreshing table…';
+          } else {
+            _status = 'Table updated · state version ${body.stateVersion}';
+          }
         } else if (body is ActionResult) {
+          final pending = _pendingAction;
+          if (pending != null &&
+              body.clientActionId == pending.clientActionId) {
+            _pendingAction = null;
+            _submitting = false;
+          }
           _status = body.accepted
               ? 'Move accepted'
               : 'Move rejected: ${body.message.isEmpty ? body.reasonCode : body.message}';
@@ -477,21 +513,30 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
           _status = body.localizationKey;
         }
       });
+      if (replay != null) {
+        unawaited(_replayPendingAction(client, replay!));
+      }
+      final body = envelope.body;
+      if (body is EventBatch &&
+          _snapshot != null &&
+          body.stateVersion > _snapshot!.stateVersion + 1) {
+        unawaited(client.requestSnapshot());
+      }
     }, onError: (Object error) {
       if (mounted) {
         setState(() {
           _error = error.toString();
-          _submitting = false;
+          _submitting = _pendingAction != null;
         });
       }
     }, onDone: () {
       if (mounted) {
         setState(() {
           _status = 'Connection lost · trying to restore your seat…';
-          _submitting = false;
+          _submitting = _pendingAction != null;
         });
-        // A dropped socket is a transient condition until the bounded
-        // reconnect policy proves otherwise. Reuse the saved seat token.
+        // Keep any unacknowledged action. Its stable id lets the host dedupe
+        // a replay if the original move was applied before the socket dropped.
         unawaited(_resumeSavedSeat());
       }
     });
@@ -500,6 +545,72 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
         _connecting = false;
         _status = connectedLabel;
       });
+    }
+  }
+
+  Future<void> _replayPendingAction(
+    TabletopControllerClient client,
+    _PendingTabletopAction pending,
+  ) async {
+    try {
+      await client.submitAction(
+        baseVersion: pending.baseVersion,
+        encodedAction: pending.encodedAction,
+        clientActionId: pending.clientActionId,
+      );
+      if (mounted) {
+        setState(() {
+          _status = 'Checking whether your previous move was received…';
+          _submitting = true;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _status = 'Move not confirmed · restoring connection…';
+          _error = error.toString();
+        });
+      }
+      unawaited(client.close());
+    }
+  }
+
+  Future<void> _queueAction(List<int> encodedAction) async {
+    final client = _client;
+    final snapshot = _snapshot;
+    if (client == null ||
+        snapshot == null ||
+        _submitting ||
+        _pendingAction != null) {
+      return;
+    }
+    final pending = _PendingTabletopAction(
+      clientActionId:
+          'phone-${DateTime.now().microsecondsSinceEpoch}-${++_actionSequence}',
+      baseVersion: snapshot.stateVersion,
+      encodedAction: encodedAction,
+    );
+    setState(() {
+      _pendingAction = pending;
+      _submitting = true;
+      _status = 'Sending move…';
+      _error = null;
+    });
+    try {
+      await client.submitAction(
+        baseVersion: pending.baseVersion,
+        encodedAction: pending.encodedAction,
+        clientActionId: pending.clientActionId,
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _submitting = true;
+          _status = 'Move not confirmed · reconnecting…';
+          _error = error.toString();
+        });
+      }
+      unawaited(client.close());
     }
   }
 
@@ -548,6 +659,7 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
   }
 
   Future<void> _resumeSavedSeat() async {
+    if (!mounted || _connecting) return;
     setState(() {
       _connecting = true;
       _error = null;
@@ -605,42 +717,11 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
     }
   }
 
-  Future<void> _sendAction(SheddingAction action) async {
-    final client = _client;
-    final snapshot = _snapshot;
-    if (client == null || snapshot == null || _submitting) return;
-    setState(() { _submitting = true; _status = 'Sending move…'; });
-    try {
-      await client.submitAction(
-        baseVersion: snapshot.stateVersion,
-        encodedAction: SheddingWireCodec.encodeAction(action));
-    } catch (error) {
-      if (mounted) setState(() { _submitting = false; _error = error.toString(); });
-    }
-  }
+  Future<void> _sendAction(SheddingAction action) =>
+      _queueAction(SheddingWireCodec.encodeAction(action));
 
-  Future<void> _sendTrickAction(TrickTakingAction action) async {
-    final client = _client;
-    final snapshot = _snapshot;
-    if (client == null || snapshot == null || _submitting) return;
-    setState(() {
-      _submitting = true;
-      _status = 'Sending move…';
-    });
-    try {
-      await client.submitAction(
-        baseVersion: snapshot.stateVersion,
-        encodedAction: TrickTakingWireCodec.encodeAction(action),
-      );
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _submitting = false;
-          _error = error.toString();
-        });
-      }
-    }
-  }
+  Future<void> _sendTrickAction(TrickTakingAction action) =>
+      _queueAction(TrickTakingWireCodec.encodeAction(action));
 
   Future<void> _submitPassSelection() async {
     final selected = Set<String>.of(_selectedPassCardIds);
