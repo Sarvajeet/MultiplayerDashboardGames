@@ -179,8 +179,8 @@ class _TrickTakingHostSetupScreenState
       setState(() {
         _runtime = runtime;
         _invites = invites;
-        _roundScore = runtime!.lastRoundScore;
-        _matchState = runtime!.matchState;
+        _roundScore = runtime.lastRoundScore;
+        _matchState = runtime.matchState;
         _resuming = false;
       });
       await _persistCheckpoint(runtime, force: true);
