@@ -53,6 +53,7 @@ void main() {
     final credential = TabletopControllerCredential(
       hostUri: Uri.parse('wss://table.local:4567/ws'),
       certificateSha256: List<String>.filled(64, 'a').join(),
+      gameId: 'hearts',
       sessionId: 'session-restored',
       seatId: 'seat-player-2',
       sessionToken: List<int>.filled(32, 4),
