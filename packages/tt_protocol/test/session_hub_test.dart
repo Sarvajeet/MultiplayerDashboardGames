@@ -191,13 +191,14 @@ void main() {
           'hand-seat-b-0');
       expect((incomingBoard.current.body as Snapshot).privateView, isEmpty);
 
+      final moveBaseVersion = game.stateVersion;
       await clientA.send(Envelope(
         protocolMajor: 1,
         sequence: 1,
         acknowledgement: 0,
         body: ActionRequest(
           clientActionId: 'move-1',
-          baseVersion: game.stateVersion,
+          baseVersion: moveBaseVersion,
           action: [1],
         ),
       ));
@@ -240,6 +241,46 @@ void main() {
       expect(utf8.decode(boardSnapshot.publicView), 'public:1');
       expect(game.status, TableSessionStatus.finished);
       expect(hub.activeConnections, 3);
+
+      // A fresh gateway for the same authenticated player can replay the
+      // unacknowledged request. The hub-scoped deduplicator returns the
+      // original receipt and does not apply the action twice.
+      final pairRetry = _MemoryTransport.pair();
+      final retryClient = ProtocolPeer(pairRetry.$1);
+      final retryGateway = hub.attachController(
+        peer: ProtocolPeer(pairRetry.$2),
+        playerId: 'player-a',
+      );
+      final retryIncoming = StreamIterator<Envelope>(retryClient.messages);
+      await retryGateway.start();
+      expect(await retryIncoming.moveNext(), isTrue);
+      expect(
+        utf8.decode((retryIncoming.current.body as Snapshot).publicView),
+        'public:1',
+      );
+      await retryClient.send(Envelope(
+        protocolMajor: 1,
+        sequence: 1,
+        acknowledgement: 0,
+        body: ActionRequest(
+          clientActionId: 'move-1',
+          baseVersion: moveBaseVersion,
+          action: [1],
+        ),
+      ));
+      expect(await retryIncoming.moveNext(), isTrue);
+      final duplicateReceipt = retryIncoming.current.body as ActionResult;
+      expect(duplicateReceipt.accepted, isTrue);
+      expect(duplicateReceipt.stateVersion, game.stateVersion);
+      expect(game.state, 1);
+      expect(game.stateVersion, moveBaseVersion + 1);
+      expect(await retryIncoming.moveNext(), isTrue);
+      expect(
+        utf8.decode((retryIncoming.current.body as Snapshot).publicView),
+        'public:1',
+      );
+      await retryIncoming.cancel();
+      await retryClient.close();
 
       // The same session object can begin the next round. No gateway is
       // detached and the next public/private snapshots flow over existing peers.
