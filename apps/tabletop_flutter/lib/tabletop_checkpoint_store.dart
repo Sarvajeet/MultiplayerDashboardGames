@@ -145,6 +145,30 @@ final class FileTabletopCheckpointStore {
     return entries.map((entry) => entry.value).toList(growable: false);
   }
 
+
+  /// Updates the human-readable label without exposing checkpoint contents.
+  Future<void> rename(String tableId, String displayName) async {
+    final label = displayName.trim();
+    if (label.isEmpty || label.length > 60) {
+      throw ArgumentError.value(
+        displayName,
+        'displayName',
+        'Name must contain 1 to 60 characters.',
+      );
+    }
+    final checkpoint = await load(tableId);
+    if (checkpoint == null) {
+      throw StateError('Saved table $tableId no longer exists.');
+    }
+    final rawMetadata = checkpoint['metadata'];
+    final metadata = rawMetadata is Map
+        ? Map<String, Object?>.from(rawMetadata)
+        : <String, Object?>{};
+    metadata['displayName'] = label;
+    checkpoint['metadata'] = metadata;
+    await save(tableId, checkpoint);
+  }
+
   Future<bool> delete(String tableId) async {
     _validateTableId(tableId);
     final target = _file(tableId);
