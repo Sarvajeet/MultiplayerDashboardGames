@@ -11,6 +11,7 @@ import 'package:tt_trick_taking/tt_trick_taking.dart';
 
 import 'tabletop_host_security.dart';
 import 'tabletop_checkpoint_store.dart';
+import 'saved_tables_panel.dart';
 import 'trick_taking_host_runtime.dart';
 
 /// TLS-first host setup, seat QR invites and public board for trick-taking.
@@ -126,7 +127,7 @@ class _TrickTakingHostSetupScreenState
     unawaited(_persistCheckpoint(runtime, force: true));
   }
 
-  Future<void> _resumeSavedTable() async {
+  Future<void> _resumeSavedTable([String? requestedTableId]) async {
     setState(() {
       _resuming = true;
       _error = null;
@@ -137,6 +138,7 @@ class _TrickTakingHostSetupScreenState
       Map<String, Object?>? selectedSnapshot;
       final savedTableIds = await store.listTableIds();
       for (final tableId in savedTableIds) {
+        if (requestedTableId != null && tableId != requestedTableId) continue;
         final candidate = await store.load(tableId);
         if (candidate == null) continue;
         final rawMetadata = candidate['metadata'];
@@ -442,6 +444,12 @@ class _TrickTakingHostSetupScreenState
                     style: const TextStyle(color: Color(0xFFB3261E))),
               ],
               const SizedBox(height: 10),
+              SavedTablesPanel(
+                titleId: widget.launch.info.id,
+                enabled: !_starting && !_resuming,
+                onResume: _resumeSavedTable,
+              ),
+              const SizedBox(height: 12),
               const Text(
                 'The private key is used only in memory to start this host. '
                 'It is not added to the QR invite or sent to player phones.',
