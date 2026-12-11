@@ -114,10 +114,10 @@ final class TabletopControllerReconnectManager {
   Duration _backoff(int failedAttempt) {
     var milliseconds = initialDelay.inMilliseconds;
     for (var index = 1; index < failedAttempt; index++) {
-      milliseconds = (milliseconds * 2).clamp(0, maxDelay.inMilliseconds);
+      milliseconds = (milliseconds * 2).clamp(0, maxDelay.inMilliseconds).toInt();
     }
     return Duration(
-      milliseconds: milliseconds.clamp(0, maxDelay.inMilliseconds),
+      milliseconds: milliseconds.clamp(0, maxDelay.inMilliseconds).toInt(),
     );
   }
 }
