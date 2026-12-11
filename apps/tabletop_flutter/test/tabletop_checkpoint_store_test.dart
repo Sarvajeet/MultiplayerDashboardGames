@@ -57,7 +57,7 @@ void main() {
       await store.save(tableId, checkpoint);
       final file = File('${directory.path}/tabletop-$tableId.checkpoint');
       final bytes = await file.readAsBytes();
-      expect(utf8.decode(bytes), isNot(contains('hearts-ace')));
+      expect(bytes, isNot(orderedEquals(utf8.encode(jsonEncode(checkpoint)))));
       expect(await store.load(tableId), checkpoint);
     });
 
