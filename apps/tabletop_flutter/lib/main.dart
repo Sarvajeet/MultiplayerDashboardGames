@@ -487,9 +487,12 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
     }, onDone: () {
       if (mounted) {
         setState(() {
-          _status = 'Connection closed';
+          _status = 'Connection lost · trying to restore your seat…';
           _submitting = false;
         });
+        // A dropped socket is a transient condition until the bounded
+        // reconnect policy proves otherwise. Reuse the saved seat token.
+        unawaited(_resumeSavedSeat());
       }
     });
     if (mounted) {
