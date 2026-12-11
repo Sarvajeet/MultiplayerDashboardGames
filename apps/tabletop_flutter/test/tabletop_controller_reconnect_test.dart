@@ -52,7 +52,7 @@ void main() {
           calls++;
           throw Exception('temporary network outage');
         },
-        delay: (duration) async => waits.add(duration),
+        delay: (duration) async { waits.add(duration); },
       );
 
       await expectLater(
@@ -77,7 +77,7 @@ void main() {
           calls++;
           throw StateError('wrong host session');
         },
-        delay: (_) async => waits++,
+        delay: (_) async { waits++; },
       );
 
       await expectLater(
