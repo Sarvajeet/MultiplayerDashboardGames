@@ -7,6 +7,7 @@ import 'trick_taking_host_screen.dart';
 import 'invite_qr_scanner.dart';
 import 'tabletop_checkpoint_protection.dart';
 import 'tabletop_controller_credentials.dart';
+import 'tabletop_controller_reconnect.dart';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -560,16 +561,16 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
           'The saved seat belongs to ${credential.gameId}, not ${widget.launch.info.id}.',
         );
       }
-      client = await TabletopControllerClient.connectWithResume(
-        credential: credential,
-      );
-      final rotatedCredential = TabletopControllerCredential.fromWelcome(
-        hostUri: credential.hostUri,
-        certificateSha256: credential.certificateSha256,
-        gameId: credential.gameId,
-        welcome: client.welcome,
-      );
-      await _credentialStore.save(rotatedCredential);
+      client = await TabletopControllerReconnectManager(
+        credentialStore: _credentialStore,
+        onRetry: (attempt, delay) {
+          if (mounted) {
+            setState(() {
+              _status = 'Connection interrupted · retry $attempt in ${delay.inMilliseconds} ms…';
+            });
+          }
+        },
+      ).reconnect(credential);
       if (!mounted) {
         await client.close();
         return;
