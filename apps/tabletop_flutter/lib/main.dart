@@ -589,25 +589,32 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
         _pendingAction != null) {
       return;
     }
-    final credential = await _credentialStore.read();
-    if (credential == null || credential.sessionId.isEmpty) {
-      if (mounted) setState(() => _error = 'Secure seat credentials are unavailable. Reconnect before sending a move.');
+    late final TabletopControllerCredential credential;
+    late final _PendingTabletopAction pending;
+    try {
+      final savedCredential = await _credentialStore.read();
+      if (savedCredential == null || savedCredential.sessionId.isEmpty) {
+        throw StateError('Secure seat credentials are unavailable. Reconnect before sending a move.');
+      }
+      credential = savedCredential;
+      pending = _PendingTabletopAction(
+        clientActionId:
+            'phone-${DateTime.now().microsecondsSinceEpoch}-${++_actionSequence}',
+        baseVersion: snapshot.stateVersion,
+        encodedAction: encodedAction,
+      );
+      await _pendingStore.save(TabletopPendingAction(
+        gameId: credential.gameId,
+        sessionId: credential.sessionId,
+        seatId: credential.seatId,
+        clientActionId: pending.clientActionId,
+        baseVersion: pending.baseVersion,
+        encodedAction: pending.encodedAction,
+      ));
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Could not safely journal this move: $error');
       return;
     }
-    final pending = _PendingTabletopAction(
-      clientActionId:
-          'phone-${DateTime.now().microsecondsSinceEpoch}-${++_actionSequence}',
-      baseVersion: snapshot.stateVersion,
-      encodedAction: encodedAction,
-    );
-    await _pendingStore.save(TabletopPendingAction(
-      gameId: credential.gameId,
-      sessionId: credential.sessionId,
-      seatId: credential.seatId,
-      clientActionId: pending.clientActionId,
-      baseVersion: pending.baseVersion,
-      encodedAction: pending.encodedAction,
-    ));
     setState(() {
       _pendingAction = pending;
       _submitting = true;
