@@ -5,6 +5,8 @@ import 'tabletop_controller_client.dart';
 import 'shedding_host_screen.dart';
 import 'trick_taking_host_screen.dart';
 import 'invite_qr_scanner.dart';
+import 'tabletop_checkpoint_protection.dart';
+import 'tabletop_controller_credentials.dart';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -380,6 +382,9 @@ class ControllerJoinScreen extends StatefulWidget {
 class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
   final _host = TextEditingController();
   final _invite = TextEditingController();
+  late final _credentialStore = TabletopControllerCredentialStore(
+    keyStore: FlutterSecureTabletopKeyStore(),
+  );
   TabletopControllerClient? _client;
   StreamSubscription<Envelope>? _subscription;
   Snapshot? _snapshot;
@@ -446,45 +451,146 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
     }
   }
 
+  void _attachClient(
+    TabletopControllerClient client, {
+    required String connectedLabel,
+  }) {
+    _client = client;
+    _subscription = client.messages.listen((envelope) {
+      if (!mounted) return;
+      setState(() {
+        final body = envelope.body;
+        if (body is Snapshot) {
+          _snapshot = body;
+          _status = 'Live · state version ${body.stateVersion}';
+          _submitting = false;
+          _error = null;
+        } else if (body is EventBatch) {
+          _status = 'Table updated · state version ${body.stateVersion}';
+        } else if (body is ActionResult) {
+          _status = body.accepted
+              ? 'Move accepted'
+              : 'Move rejected: ${body.message.isEmpty ? body.reasonCode : body.message}';
+          if (!body.accepted) _submitting = false;
+        } else if (body is Notice) {
+          _status = body.localizationKey;
+        }
+      });
+    }, onError: (Object error) {
+      if (mounted) {
+        setState(() {
+          _error = error.toString();
+          _submitting = false;
+        });
+      }
+    }, onDone: () {
+      if (mounted) {
+        setState(() {
+          _status = 'Connection closed';
+          _submitting = false;
+        });
+      }
+    });
+    if (mounted) {
+      setState(() {
+        _connecting = false;
+        _status = connectedLabel;
+      });
+    }
+  }
+
   Future<void> _connect() async {
-    setState(() { _connecting = true; _error = null; _status = 'Connecting to host…'; });
+    setState(() {
+      _connecting = true;
+      _error = null;
+      _status = 'Connecting to host…';
+    });
+    TabletopControllerClient? client;
     try {
       final invitePayload = _invite.text.trim();
       final enteredHost = _host.text.trim();
       final invite = TabletopInviteQrPayload.parse(invitePayload);
       final hostUri =
           enteredHost.isNotEmpty ? Uri.parse(enteredHost) : invite.hostUri;
-      final client = await TabletopControllerClient.connect(
+      client = await TabletopControllerClient.connect(
         hostUri: hostUri,
         invitePayload: invitePayload,
       );
-      _client = client;
-      _subscription = client.messages.listen((envelope) {
-        if (!mounted) return;
-        setState(() {
-          final body = envelope.body;
-          if (body is Snapshot) {
-            _snapshot = body;
-            _status = 'Live · state version ${body.stateVersion}';
-            _submitting = false;
-            _error = null;
-          } else if (body is EventBatch) {
-            _status = 'Table updated · state version ${body.stateVersion}';
-          } else if (body is ActionResult) {
-            _status = body.accepted ? 'Move accepted' :
-                'Move rejected: ${body.message.isEmpty ? body.reasonCode : body.message}';
-            if (!body.accepted) _submitting = false;
-          } else if (body is Notice) { _status = body.localizationKey; }
-        });
-      }, onError: (Object error) {
-        if (mounted) setState(() { _error = error.toString(); _submitting = false; });
-      }, onDone: () {
-        if (mounted) setState(() { _status = 'Connection closed'; _submitting = false; });
-      });
-      if (!mounted) return;
-      setState(() { _connecting = false; _status = 'Paired · seat ${client.welcome.seatId}'; });
+      final credential = TabletopControllerCredential.fromWelcome(
+        hostUri: hostUri,
+        certificateSha256: invite.certificateSha256,
+        welcome: client.welcome,
+      );
+      await _credentialStore.save(credential);
+      if (!mounted) {
+        await client.close();
+        return;
+      }
+      _attachClient(
+        client,
+        connectedLabel: 'Paired · seat ${client.welcome.seatId}',
+      );
     } catch (error) {
-      if (mounted) setState(() { _connecting = false; _error = error.toString(); _status = null; });
+      if (client != null) await client.close();
+      if (mounted) {
+        setState(() {
+          _connecting = false;
+          _error = error.toString();
+          _status = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _resumeSavedSeat() async {
+    setState(() {
+      _connecting = true;
+      _error = null;
+      _status = 'Reconnecting to saved seat…';
+    });
+    TabletopControllerClient? client;
+    try {
+      final credential = await _credentialStore.read();
+      if (credential == null) {
+        throw StateError('No saved seat is available on this device.');
+      }
+      client = await TabletopControllerClient.connectWithResume(
+        credential: credential,
+      );
+      final rotatedCredential = TabletopControllerCredential.fromWelcome(
+        hostUri: credential.hostUri,
+        certificateSha256: credential.certificateSha256,
+        welcome: client.welcome,
+      );
+      await _credentialStore.save(rotatedCredential);
+      if (!mounted) {
+        await client.close();
+        return;
+      }
+      _host.text = credential.hostUri.toString();
+      _attachClient(
+        client,
+        connectedLabel: 'Resumed · seat ${client.welcome.seatId}',
+      );
+    } catch (error) {
+      if (client != null) await client.close();
+      if (mounted) {
+        setState(() {
+          _connecting = false;
+          _error = error.toString();
+          _status = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _forgetSavedSeat() async {
+    await _credentialStore.clear();
+    if (mounted) {
+      setState(() {
+        _status = 'Saved seat credential forgotten on this device';
+        _error = null;
+      });
     }
   }
 
@@ -613,6 +719,17 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
             icon: _connecting ? const SizedBox(width: 18, height: 18,
               child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.link),
             label: Text(_connecting ? 'Connecting…' : 'Connect securely')),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _connecting || _client != null ? null : _resumeSavedSeat,
+            icon: const Icon(Icons.restart_alt_rounded),
+            label: const Text('Reconnect saved seat'),
+          ),
+          TextButton.icon(
+            onPressed: _connecting ? null : _forgetSavedSeat,
+            icon: const Icon(Icons.delete_outline, size: 18),
+            label: const Text('Forget saved seat'),
+          ),
           if (_status != null) Padding(padding: const EdgeInsets.all(10),
             child: Text(_status!, textAlign: TextAlign.center)),
           if (_error != null) Text(_error!, style: const TextStyle(color: Color(0xFFB3261E))),
