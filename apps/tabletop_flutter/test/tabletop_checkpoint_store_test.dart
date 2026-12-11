@@ -117,8 +117,8 @@ void main() {
     });
 
     test('rejects path traversal table identifiers', () async {
-      expect(() => store.load('../escape'), throwsArgumentError);
-      expect(() => store.delete('bad/id'), throwsArgumentError);
+      await expectLater(store.load('../escape'), throwsArgumentError);
+      await expectLater(store.delete('bad/id'), throwsArgumentError);
     });
 
     test('rejects ciphertext that the protector cannot open', () async {
