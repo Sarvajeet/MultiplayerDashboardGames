@@ -45,6 +45,7 @@ class _TrickTakingHostSetupScreenState
   int? _lastCheckpointVersion;
   int? _lastCheckpointRoundsPlayed;
   bool? _lastCheckpointHasScore;
+  int? _lastCheckpointPairingRevision;
   TrickScoreResult? _roundScore;
   TrickMatchState? _matchState;
   bool _advancingRound = false;
@@ -77,10 +78,12 @@ class _TrickTakingHostSetupScreenState
     final version = runtime.session.stateVersion;
     final roundsPlayed = runtime.matchState.roundsPlayed;
     final hasScore = runtime.lastRoundScore != null;
+    final pairingRevision = runtime.host.pairingAuthority.revision;
     if (!force &&
         version == _lastCheckpointVersion &&
         roundsPlayed == _lastCheckpointRoundsPlayed &&
-        hasScore == _lastCheckpointHasScore) {
+        hasScore == _lastCheckpointHasScore &&
+        pairingRevision == _lastCheckpointPairingRevision) {
       return;
     }
 
@@ -90,6 +93,7 @@ class _TrickTakingHostSetupScreenState
       _lastCheckpointVersion = version;
       _lastCheckpointRoundsPlayed = roundsPlayed;
       _lastCheckpointHasScore = hasScore;
+      _lastCheckpointPairingRevision = pairingRevision;
       if (mounted) {
         setState(() => _checkpointStatus = 'Encrypted local recovery saved');
       }
