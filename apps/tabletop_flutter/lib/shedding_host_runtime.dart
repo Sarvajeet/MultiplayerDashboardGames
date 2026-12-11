@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+
 import 'package:tt_catalogue/tt_catalogue.dart';
 import 'package:tt_engine/tt_engine.dart';
 import 'package:tt_protocol/tt_protocol.dart';
 import 'package:tt_shedding/tt_shedding.dart';
 
+import 'tabletop_checkpoint_store.dart';
 import 'tabletop_host_security.dart';
 
 /// One-time QR invite for a seat at a hosted shedding-family table.
@@ -44,6 +46,163 @@ final class SheddingHostRuntime {
   final String certificateSha256;
 
   List<SheddingSeatInvite>? _seatInvites;
+
+  /// Creates an encrypted-store-ready checkpoint.
+  ///
+  /// Game state contains private hands and pairing data contains live
+  /// credentials. Never persist this map as plaintext.
+  Map<String, Object?> createCheckpoint() => session.createSnapshot(
+        encodeState: SheddingCheckpointCodec.encodeState,
+        metadata: {
+          'schema': 'tabletop.shedding-host',
+          'version': 1,
+          'titleId': session.definition.info.id,
+          'pairingAuthority': host.pairingAuthority.exportSnapshot(),
+          'certificateSha256': certificateSha256,
+          'hostUri': hostUri.toString(),
+        },
+      );
+
+  /// Persists the current game and reconnect credentials using encrypted
+  /// application-private storage.
+  Future<void> persistCheckpoint(FileTabletopCheckpointStore store) =>
+      store.save(session.table.id, createCheckpoint());
+
+  /// Restores a saved shedding host. Returns null if the table has no save.
+  static Future<SheddingHostRuntime?> restoreFromStore({
+    required FileTabletopCheckpointStore store,
+    required String tableId,
+    required SheddingGameLaunch launch,
+    required SecurityContext securityContext,
+    required String certificateSha256,
+    required String advertisedHost,
+    required int nowEpochMs,
+    InternetAddress? bindAddress,
+    int port = 0,
+    String? path,
+  }) async {
+    final snapshot = await store.load(tableId);
+    if (snapshot == null) return null;
+    return restoreFromCheckpoint(
+      launch: launch,
+      snapshot: snapshot,
+      securityContext: securityContext,
+      certificateSha256: certificateSha256,
+      advertisedHost: advertisedHost,
+      nowEpochMs: nowEpochMs,
+      bindAddress: bindAddress,
+      port: port,
+      path: path,
+    );
+  }
+
+  /// Recreates the game session and authenticated protocol host from a
+  /// decrypted checkpoint. The original TLS certificate fingerprint and
+  /// listening endpoint are retained so paired controllers can resume.
+  static Future<SheddingHostRuntime> restoreFromCheckpoint({
+    required SheddingGameLaunch launch,
+    required Map<String, Object?> snapshot,
+    required SecurityContext securityContext,
+    required String certificateSha256,
+    required String advertisedHost,
+    required int nowEpochMs,
+    InternetAddress? bindAddress,
+    int port = 0,
+    String? path,
+  }) async {
+    final rawMetadata = snapshot['metadata'];
+    if (rawMetadata is! Map) {
+      throw const FormatException('Shedding host checkpoint metadata is missing.');
+    }
+    final metadata = Map<String, Object?>.from(rawMetadata);
+    if (metadata['schema'] != 'tabletop.shedding-host' ||
+        metadata['version'] != 1 ||
+        metadata['titleId'] != launch.info.id) {
+      throw ArgumentError('Checkpoint does not belong to the selected shedding title.');
+    }
+
+    final fingerprint =
+        TabletopHostSecurity.normalizeFingerprint(certificateSha256);
+    final savedFingerprint = TabletopHostSecurity.normalizeFingerprint(
+      _checkpointString(metadata['certificateSha256'], 'certificateSha256'),
+    );
+    if (fingerprint != savedFingerprint) {
+      throw StateError(
+        'Host recovery requires the same pinned TLS certificate fingerprint.',
+      );
+    }
+
+    final savedUri = Uri.tryParse(
+      _checkpointString(metadata['hostUri'], 'hostUri'),
+    );
+    if (savedUri == null ||
+        savedUri.scheme != 'wss' ||
+        savedUri.host.isEmpty ||
+        savedUri.port <= 0) {
+      throw const FormatException('Checkpoint host endpoint is invalid.');
+    }
+    final bindPort = port == 0 ? savedUri.port : port;
+    final bindPath = path ?? savedUri.path;
+    if (bindPath.isEmpty || !bindPath.startsWith('/')) {
+      throw ArgumentError.value(bindPath, 'path', 'Must be an absolute WebSocket path.');
+    }
+
+    final gameSession = AuthoritativeGameSession<
+        SheddingState, SheddingAction, SheddingPublicView, SheddingPrivateView>
+        .restoreFromSnapshot(
+      snapshot: snapshot,
+      definition: launch.game,
+      decodeState: SheddingCheckpointCodec.decodeState,
+    );
+
+    final rawPairing = metadata['pairingAuthority'];
+    if (rawPairing is! Map) {
+      throw const FormatException('Checkpoint pairing registry is missing.');
+    }
+    final pairingAuthority = PairingAuthority.restoreSnapshot(
+      snapshot: Map<String, Object?>.from(rawPairing),
+      nowEpochMs: nowEpochMs,
+    );
+    final protocolHost = await ProtocolTableHost.bind<
+        SheddingState, SheddingAction, SheddingPublicView, SheddingPrivateView>(
+      session: gameSession,
+      encoder: const ProtocolViewEncoder<
+          SheddingPublicView, SheddingPrivateView, SheddingAction>(
+        publicView: SheddingWireCodec.encodePublicView,
+        privateView: SheddingWireCodec.encodePrivateView,
+        legalAction: SheddingWireCodec.encodeLegalAction,
+        stage: SheddingWireCodec.encodeStage,
+        event: SheddingWireCodec.encodeEvent,
+      ),
+      decodeAction: SheddingWireCodec.decodeAction,
+      nowEpochMs: () => DateTime.now().millisecondsSinceEpoch,
+      address: bindAddress ?? InternetAddress.anyIPv4,
+      port: bindPort,
+      path: bindPath,
+      securityContext: securityContext,
+      requireTls: true,
+      restoredPairingAuthority: pairingAuthority,
+    );
+
+    return SheddingHostRuntime._(
+      session: gameSession,
+      host: protocolHost,
+      hostUri: Uri(
+        scheme: 'wss',
+        host: advertisedHost,
+        port: protocolHost.port,
+        path: bindPath,
+      ),
+      certificateSha256: fingerprint,
+    );
+  }
+
+  static String _checkpointString(Object? value, String field) {
+    if (value is! String || value.isEmpty) {
+      throw FormatException('Checkpoint $field must be a non-empty string.');
+    }
+    return value;
+  }
 
   static SecurityContext securityContextFromPem({
     required String certificatePem,
@@ -158,8 +317,7 @@ final class SheddingHostRuntime {
     );
   }
 
-  /// Creates one-time seat tickets once and reuses their QR payloads until
-  /// the screen is closed. A payload is a credential and must stay private.
+  /// Creates one private, one-use ticket per seat. Never log this payload.
   List<SheddingSeatInvite> createSeatInvites() {
     final cached = _seatInvites;
     if (cached != null) return cached;
@@ -191,4 +349,3 @@ final class SheddingHostRuntime {
 
   Future<void> close() => host.close();
 }
-
