@@ -10,6 +10,8 @@ import 'package:tt_catalogue/tt_catalogue.dart';
 import 'package:tt_shedding/tt_shedding.dart';
 
 import 'shedding_host_runtime.dart';
+import 'tabletop_host_security.dart';
+import 'tabletop_checkpoint_store.dart';
 
 /// Secure host setup and live public board for shedding-family games.
 class SheddingHostSetupScreen extends StatefulWidget {
@@ -34,6 +36,12 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
   List<SheddingSeatInvite> _invites = const [];
   Timer? _refreshTimer;
   bool _starting = false;
+  bool _resuming = false;
+  bool _checkpointWriteInProgress = false;
+  int? _lastCheckpointVersion;
+  int? _lastCheckpointPairingRevision;
+  FileTabletopCheckpointStore? _checkpointStore;
+  String? _checkpointStatus;
   String? _error;
 
   @override
@@ -44,6 +52,125 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
     final runtime = _runtime;
     if (runtime != null) unawaited(runtime.close());
     super.dispose();
+  }
+
+  Future<FileTabletopCheckpointStore> _ensureCheckpointStore() async {
+    final existing = _checkpointStore;
+    if (existing != null) return existing;
+    final created =
+        await FileTabletopCheckpointStore.inApplicationSupportDirectory();
+    _checkpointStore = created;
+    return created;
+  }
+
+  Future<void> _persistCheckpoint(
+    SheddingHostRuntime runtime, {
+    bool force = false,
+  }) async {
+    final store = _checkpointStore;
+    if (store == null || _checkpointWriteInProgress) return;
+    final version = runtime.session.stateVersion;
+    final pairingRevision = runtime.host.pairingAuthority.revision;
+    if (!force &&
+        version == _lastCheckpointVersion &&
+        pairingRevision == _lastCheckpointPairingRevision) {
+      return;
+    }
+    _checkpointWriteInProgress = true;
+    try {
+      await runtime.persistCheckpoint(store);
+      _lastCheckpointVersion = version;
+      _lastCheckpointPairingRevision = pairingRevision;
+      if (mounted) {
+        setState(() => _checkpointStatus = 'Encrypted local recovery saved');
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _checkpointStatus = 'Local recovery save failed: $error');
+      }
+    } finally {
+      _checkpointWriteInProgress = false;
+    }
+  }
+
+  void _startRuntimeRefreshTimer(SheddingHostRuntime runtime) {
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {});
+      unawaited(_persistCheckpoint(runtime));
+    });
+  }
+
+  Future<void> _resumeSavedTable() async {
+    setState(() {
+      _resuming = true;
+      _error = null;
+    });
+    SheddingHostRuntime? runtime;
+    try {
+      final store = await _ensureCheckpointStore();
+      Map<String, Object?>? selectedSnapshot;
+      for (final tableId in await store.listTableIds()) {
+        final candidate = await store.load(tableId);
+        if (candidate == null) continue;
+        final rawMetadata = candidate['metadata'];
+        if (rawMetadata is Map &&
+            rawMetadata['titleId'] == widget.launch.info.id) {
+          selectedSnapshot = candidate;
+          break;
+        }
+      }
+      if (selectedSnapshot == null) {
+        throw StateError(
+          'No saved ${widget.launch.info.name} table was found on this device.',
+        );
+      }
+      final certificatePem = _certificate.text.trim();
+      final privateKeyPem = _privateKey.text.trim();
+      final fingerprint =
+          TabletopHostSecurity.certificateFingerprint(certificatePem);
+      final securityContext = TabletopHostSecurity.securityContextFromPem(
+        certificatePem: certificatePem,
+        privateKeyPem: privateKeyPem,
+      );
+      final advertisedHost = await _discoverLanAddress();
+      final metadata = Map<String, Object?>.from(
+        selectedSnapshot['metadata'] as Map,
+      );
+      final savedHostUri = Uri.parse(metadata['hostUri'] as String);
+      runtime = await SheddingHostRuntime.restoreFromCheckpoint(
+        launch: widget.launch,
+        snapshot: selectedSnapshot,
+        securityContext: securityContext,
+        certificateSha256: fingerprint,
+        advertisedHost: advertisedHost,
+        nowEpochMs: DateTime.now().millisecondsSinceEpoch,
+        port: savedHostUri.port,
+        path: savedHostUri.path.isEmpty ? '/ws' : savedHostUri.path,
+      );
+      final restoredRuntime = runtime;
+      final invites = restoredRuntime.createSeatInvites();
+      if (!mounted) {
+        await restoredRuntime.close();
+        return;
+      }
+      setState(() {
+        _runtime = restoredRuntime;
+        _invites = invites;
+        _resuming = false;
+      });
+      await _persistCheckpoint(restoredRuntime, force: true);
+      _startRuntimeRefreshTimer(restoredRuntime);
+    } catch (error) {
+      if (runtime != null) await runtime.close();
+      if (mounted) {
+        setState(() {
+          _resuming = false;
+          _error = error.toString();
+        });
+      }
+    }
   }
 
   Future<void> _startHosting() async {
@@ -78,9 +205,17 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
         _invites = invites;
         _starting = false;
       });
-      _refreshTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) setState(() {});
-      });
+      try {
+        await _ensureCheckpointStore();
+        await _persistCheckpoint(runtime, force: true);
+      } catch (checkpointError) {
+        if (mounted) {
+          setState(() {
+            _checkpointStatus = 'Local recovery unavailable: $checkpointError';
+          });
+        }
+      }
+      _startRuntimeRefreshTimer(runtime);
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -216,7 +351,7 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
               ),
               const SizedBox(height: 18),
               FilledButton.icon(
-                onPressed: _starting ? null : _startHosting,
+                onPressed: _starting || _resuming ? null : _startHosting,
                 icon: _starting
                     ? const SizedBox(
                         width: 18,
@@ -226,6 +361,25 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
                     : const Icon(Icons.wifi_tethering_rounded),
                 label: Text(_starting ? 'Starting host…' : 'Start secure table'),
               ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _starting || _resuming ? null : _resumeSavedTable,
+                icon: _resuming
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.restore_rounded),
+                label: Text(
+                  _resuming ? 'Restoring saved table…' : 'Restore saved table',
+                ),
+              ),
+              if (_checkpointStatus != null) ...[
+                const SizedBox(height: 8),
+                Text(_checkpointStatus!,
+                    style: const TextStyle(color: Color(0xFF52665B))),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 Text(_error!,
@@ -313,9 +467,12 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
-              onPressed: () => setState(() {
-                _invites = runtime.refreshSeatInvites();
-              }),
+              onPressed: () {
+                setState(() {
+                  _invites = runtime.refreshSeatInvites();
+                });
+                unawaited(_persistCheckpoint(runtime, force: true));
+              },
               icon: const Icon(Icons.refresh),
               label: const Text('Refresh all seat QR codes'),
             ),
