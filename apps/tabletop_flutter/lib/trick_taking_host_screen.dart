@@ -171,20 +171,24 @@ class _TrickTakingHostSetupScreenState
         port: savedHostUri.port,
         path: savedHostUri.path.isEmpty ? '/ws' : savedHostUri.path,
       );
-      final invites = runtime.createSeatInvites();
+      final restoredRuntime = runtime;
+      if (restoredRuntime == null) {
+        throw StateError('The saved host runtime could not be restored.');
+      }
+      final invites = restoredRuntime.createSeatInvites();
       if (!mounted) {
-        await runtime.close();
+        await restoredRuntime.close();
         return;
       }
       setState(() {
-        _runtime = runtime;
+        _runtime = restoredRuntime;
         _invites = invites;
-        _roundScore = runtime.lastRoundScore;
-        _matchState = runtime.matchState;
+        _roundScore = restoredRuntime.lastRoundScore;
+        _matchState = restoredRuntime.matchState;
         _resuming = false;
       });
-      await _persistCheckpoint(runtime, force: true);
-      _startRuntimeRefreshTimer(runtime);
+      await _persistCheckpoint(restoredRuntime, force: true);
+      _startRuntimeRefreshTimer(restoredRuntime);
     } catch (error) {
       if (runtime != null) await runtime.close();
       if (mounted) {
