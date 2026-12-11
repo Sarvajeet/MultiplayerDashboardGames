@@ -335,6 +335,7 @@ void main() {
         randomBytes: (length) =>
             List<int>.generate(length, (_) => nextByte++ & 0xff),
       );
+      expect(restored.revision, authority.revision);
       expect(restored.activeSessionTokens, 1);
       expect(restored.outstandingTickets, 1);
       expect(restored.outstandingChallenges, 0);
@@ -352,6 +353,7 @@ void main() {
       expect(resumed.playerId, 'player-a');
       expect(resumed.seatId, 'seat-a');
       expect(resumed.welcome.stateVersion, 19);
+      expect(restored.revision, greaterThan(authority.revision));
 
       expect(
         () => restored.authenticateHello(
