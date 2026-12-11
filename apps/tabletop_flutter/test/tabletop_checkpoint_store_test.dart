@@ -84,6 +84,28 @@ void main() {
       expect(await store.listTableIds(), ['table-new', 'table-old']);
     });
 
+    test('recovers the previous checkpoint after an interrupted rename',
+        () async {
+      const tableId = 'table-recovery';
+      final checkpoint = <String, Object?>{
+        'table': {'id': tableId, 'gameId': 'spades'},
+        'state': {'counter': 7},
+      };
+      await store.save(tableId, checkpoint);
+
+      final target = File('${directory.path}/tabletop-$tableId.checkpoint');
+      final backup = File('${target.path}.backup');
+      final pending = File('${target.path}.pending');
+      await target.rename(backup.path);
+      await pending.writeAsString('partial new checkpoint');
+
+      expect(await store.listTableIds(), [tableId]);
+      expect(await target.exists(), isTrue);
+      expect(await backup.exists(), isFalse);
+      expect(await pending.exists(), isFalse);
+      expect(await store.load(tableId), checkpoint);
+    });
+
     test('returns null for missing saves and deletes existing saves', () async {
       expect(await store.load('missing-table'), isNull);
       await store.save('table-a', {
