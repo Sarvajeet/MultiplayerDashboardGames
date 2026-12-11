@@ -102,6 +102,12 @@ final class PairingAuthority {
   final Map<String, _TicketRecord> _tickets = {};
   final Map<String, _ChallengeRecord> _challenges = {};
   final Map<String, _SessionRecord> _sessions = {};
+  int _revision = 0;
+
+  /// Monotonic mutation counter for checkpoint autosave detection.
+  int get revision => _revision;
+
+  void _touch() => _revision++;
 
   int get outstandingTickets => _tickets.length;
   int get outstandingChallenges => _challenges.length;
@@ -125,6 +131,7 @@ final class PairingAuthority {
       seatId: seatId,
       expiresAtEpochMs: expiry,
     );
+    _touch();
     return PairingInvite._(
       ticketId: ticketId,
       secret: secret,
@@ -150,6 +157,7 @@ final class PairingAuthority {
       challenge: challenge,
       expiresAtEpochMs: nowEpochMs + challengeLifetimeMs,
     );
+    _touch();
     return challenge;
   }
 
@@ -219,6 +227,7 @@ final class PairingAuthority {
     // A client must obtain a fresh nonce instead of replaying a proof.
     final challengeKey = _id(hello.challengeId);
     final challengeRecord = _challenges.remove(challengeKey);
+    if (challengeRecord != null) _touch();
     if (challengeRecord == null) {
       throw const PairingException(PairingFailure.invalidChallenge);
     }
@@ -236,6 +245,7 @@ final class PairingAuthority {
     }
     if (nowEpochMs >= ticket.expiresAtEpochMs) {
       _tickets.remove(hello.pairingTicketId);
+      _touch();
       throw const PairingException(PairingFailure.ticketExpired);
     }
 
@@ -251,6 +261,7 @@ final class PairingAuthority {
     }
 
     _tickets.remove(hello.pairingTicketId);
+    _touch();
     return _newAuthenticatedSession(
       playerId: ticket.playerId,
       seatId: ticket.seatId,
@@ -271,6 +282,7 @@ final class PairingAuthority {
         'challengeLifetimeMs': challengeLifetimeMs,
         'inviteLifetimeMs': inviteLifetimeMs,
         'sessionTokenLifetimeMs': sessionTokenLifetimeMs,
+        'revision': _revision,
         'tickets': _tickets.entries.map((entry) => <String, Object?>{
               'ticketId': entry.key,
               'secret': base64Url.encode(entry.value.secret).replaceAll('=', ''),
@@ -304,6 +316,13 @@ final class PairingAuthority {
       sessionTokenLifetimeMs: _snapshotInt(snapshot, 'sessionTokenLifetimeMs'),
       randomBytes: randomBytes,
     );
+    final rawRevision = snapshot['revision'];
+    if (rawRevision != null) {
+      if (rawRevision is! int || rawRevision < 0) {
+        throw const FormatException('Pairing snapshot revision is invalid.');
+      }
+      authority._revision = rawRevision;
+    }
     final rawTickets = snapshot['tickets'];
     final rawSessions = snapshot['sessions'];
     if (rawTickets is! List || rawSessions is! List) {
@@ -347,7 +366,7 @@ final class PairingAuthority {
     return authority;
   }
   void revokeSessionToken(List<int> token) {
-    _sessions.remove(_tokenKey(token));
+    if (_sessions.remove(_tokenKey(token)) != null) _touch();
   }
 
   AuthenticatedSession _resume(
@@ -357,6 +376,7 @@ final class PairingAuthority {
   }) {
     final key = _tokenKey(token);
     final record = _sessions.remove(key);
+    if (record != null) _touch();
     if (record == null) {
       throw const PairingException(PairingFailure.invalidSessionToken);
     }
@@ -383,6 +403,7 @@ final class PairingAuthority {
       seatId: seatId,
       expiresAtEpochMs: nowEpochMs + sessionTokenLifetimeMs,
     );
+    _touch();
     return AuthenticatedSession(
       playerId: playerId,
       seatId: seatId,
@@ -422,6 +443,9 @@ final class PairingAuthority {
       base64Url.encode(sha256.convert(token).bytes).replaceAll('=', '');
 
   void _removeExpired(int nowEpochMs) {
+    final ticketCount = _tickets.length;
+    final challengeCount = _challenges.length;
+    final sessionCount = _sessions.length;
     _tickets.removeWhere(
       (_, ticket) => nowEpochMs >= ticket.expiresAtEpochMs,
     );
@@ -431,6 +455,11 @@ final class PairingAuthority {
     _sessions.removeWhere(
       (_, session) => nowEpochMs >= session.expiresAtEpochMs,
     );
+    if (ticketCount != _tickets.length ||
+        challengeCount != _challenges.length ||
+        sessionCount != _sessions.length) {
+      _touch();
+    }
   }
 }
 
