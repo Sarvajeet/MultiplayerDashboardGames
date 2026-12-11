@@ -255,10 +255,14 @@ final class TabletopControllerClient {
   Future<String> submitAction({
     required int baseVersion,
     required List<int> encodedAction,
+    String? clientActionId,
   }) async {
     if (!isConnected) throw StateError('Controller is not connected.');
-    final actionId =
+    final actionId = clientActionId ??
         'phone-${DateTime.now().microsecondsSinceEpoch}-${++_actionCounter}';
+    if (actionId.isEmpty) {
+      throw ArgumentError.value(clientActionId, 'clientActionId');
+    }
     await peer.sendNext(
       protocolMajor: protocolMajor,
       acknowledgement: 0,
