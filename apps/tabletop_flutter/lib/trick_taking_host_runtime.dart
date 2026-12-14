@@ -77,6 +77,7 @@ final class TrickTakingHostRuntime {
               ? null
               : TrickTakingCheckpointCodec.encodeScoreResult(_lastRoundScore!),
           'pairingAuthority': host.pairingAuthority.exportSnapshot(),
+          'actionDeduplication': host.hub.exportActionDeduplicationSnapshot(),
           'certificateSha256': certificateSha256,
           'hostUri': hostUri.toString(),
         },
@@ -215,6 +216,16 @@ final class TrickTakingHostRuntime {
       snapshot: Map<String, Object?>.from(rawPairing),
       nowEpochMs: nowEpochMs,
     );
+    final rawDeduplication = metadata['actionDeduplication'];
+    final Map<String, Object?>? deduplicationSnapshot;
+    if (rawDeduplication == null) {
+      deduplicationSnapshot = null;
+    } else if (rawDeduplication is Map) {
+      deduplicationSnapshot = Map<String, Object?>.from(rawDeduplication);
+    } else {
+      throw const FormatException('Checkpoint action deduplication data is invalid.');
+    }
+
     final protocolHost = await ProtocolTableHost.bind<
         TrickTakingState,
         TrickTakingAction,
@@ -239,6 +250,7 @@ final class TrickTakingHostRuntime {
       securityContext: securityContext,
       requireTls: true,
       restoredPairingAuthority: pairingAuthority,
+      restoredActionDeduplicationSnapshot: deduplicationSnapshot,
     );
 
     return TrickTakingHostRuntime._(
