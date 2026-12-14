@@ -530,7 +530,7 @@ void main() {
         'public:1',
       );
       expect(restoredGame.state, 1);
-      expect(restoredGame.stateVersion, gameSnapshot.stateVersion);
+      expect(restoredGame.stateVersion, firstReceipt.stateVersion);
     } finally {
       await firstIncoming.cancel();
       await resumedIncoming?.cancel();
