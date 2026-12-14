@@ -20,7 +20,12 @@ final class ProtocolSessionHub<S, A, PV, IV> {
     required this.nowEpochMs,
     this.nowMicros,
     this.protocolMajor = 1,
-  }) {
+    Map<String, Object?>? restoredActionDeduplicationSnapshot,
+  }) : _deduplicator = restoredActionDeduplicationSnapshot == null
+            ? ActionRequestDeduplicator()
+            : ActionRequestDeduplicator.restoreSnapshot(
+                snapshot: restoredActionDeduplicationSnapshot,
+              ) {
     if (protocolMajor < 1) {
       throw ArgumentError.value(protocolMajor, 'protocolMajor');
     }
@@ -34,11 +39,15 @@ final class ProtocolSessionHub<S, A, PV, IV> {
   final int protocolMajor;
 
   final Set<ProtocolSessionGateway<S, A, PV, IV>> _gateways = {};
-  final ActionRequestDeduplicator _deduplicator = ActionRequestDeduplicator();
+  final ActionRequestDeduplicator _deduplicator;
   bool _closed = false;
 
   bool get isClosed => _closed;
   int get activeConnections => _gateways.length;
+
+  /// Export this alongside the game snapshot inside an encrypted checkpoint.
+  Map<String, Object?> exportActionDeduplicationSnapshot() =>
+      _deduplicator.exportSnapshot();
 
   ProtocolSessionGateway<S, A, PV, IV> attachController({
     required ProtocolPeer peer,
