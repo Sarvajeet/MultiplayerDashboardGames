@@ -46,6 +46,8 @@ final class SheddingHostRuntime {
   final String certificateSha256;
 
   List<SheddingSeatInvite>? _seatInvites;
+  FileTabletopCheckpointStore? _actionCheckpointStore;
+  Future<void> _checkpointWriteTail = Future<void>.value();
 
   /// Creates an encrypted-store-ready checkpoint.
   ///
@@ -66,8 +68,30 @@ final class SheddingHostRuntime {
 
   /// Persists the current game and reconnect credentials using encrypted
   /// application-private storage.
-  Future<void> persistCheckpoint(FileTabletopCheckpointStore store) =>
-      store.save(session.table.id, createCheckpoint());
+  /// Serializes checkpoint writes so timer saves and action barriers cannot
+  /// overwrite each other out of order. The snapshot is captured immediately,
+  /// before waiting behind an earlier filesystem write.
+  Future<void> persistCheckpoint(FileTabletopCheckpointStore store) {
+    final checkpoint = createCheckpoint();
+    final write = _checkpointWriteTail.then(
+      (_) => store.save(session.table.id, checkpoint),
+    );
+    _checkpointWriteTail = write.catchError(
+      (Object error, StackTrace stackTrace) {},
+    );
+    return write;
+  }
+
+  /// Enables write-ahead persistence before controller invites are exposed.
+  void enableActionCheckpointing(FileTabletopCheckpointStore store) {
+    _actionCheckpointStore = store;
+    host.hub.setActionPersistenceHandler(_persistActionCheckpoint);
+  }
+
+  Future<void> _persistActionCheckpoint() async {
+    final store = _actionCheckpointStore;
+    if (store != null) await persistCheckpoint(store);
+  }
 
   /// Restores a saved shedding host. Returns null if the table has no save.
   static Future<SheddingHostRuntime?> restoreFromStore({
@@ -78,6 +102,7 @@ final class SheddingHostRuntime {
     required String certificateSha256,
     required String advertisedHost,
     required int nowEpochMs,
+    FileTabletopCheckpointStore? checkpointStore,
     InternetAddress? bindAddress,
     int port = 0,
     String? path,
@@ -91,6 +116,7 @@ final class SheddingHostRuntime {
       certificateSha256: certificateSha256,
       advertisedHost: advertisedHost,
       nowEpochMs: nowEpochMs,
+      checkpointStore: checkpointStore ?? store,
       bindAddress: bindAddress,
       port: port,
       path: path,
@@ -107,6 +133,7 @@ final class SheddingHostRuntime {
     required String certificateSha256,
     required String advertisedHost,
     required int nowEpochMs,
+    FileTabletopCheckpointStore? checkpointStore,
     InternetAddress? bindAddress,
     int port = 0,
     String? path,
@@ -196,7 +223,7 @@ final class SheddingHostRuntime {
       restoredActionDeduplicationSnapshot: deduplicationSnapshot,
     );
 
-    return SheddingHostRuntime._(
+    final runtime = SheddingHostRuntime._(
       session: gameSession,
       host: protocolHost,
       hostUri: Uri(
@@ -207,6 +234,10 @@ final class SheddingHostRuntime {
       ),
       certificateSha256: fingerprint,
     );
+    if (checkpointStore != null) {
+      runtime.enableActionCheckpointing(checkpointStore);
+    }
+    return runtime;
   }
 
   static String _checkpointString(Object? value, String field) {
@@ -286,6 +317,7 @@ final class SheddingHostRuntime {
     int port = 0,
     String path = '/ws',
     int? seed,
+    FileTabletopCheckpointStore? checkpointStore,
   }) async {
     final fingerprint =
         TabletopHostSecurity.normalizeFingerprint(certificateSha256);
@@ -321,12 +353,16 @@ final class SheddingHostRuntime {
       port: protocolHost.port,
       path: path,
     );
-    return SheddingHostRuntime._(
+    final runtime = SheddingHostRuntime._(
       session: gameSession,
       host: protocolHost,
       hostUri: uri,
       certificateSha256: fingerprint,
     );
+    if (checkpointStore != null) {
+      runtime.enableActionCheckpointing(checkpointStore);
+    }
+    return runtime;
   }
 
   /// Creates one private, one-use ticket per seat. Never log this payload.
