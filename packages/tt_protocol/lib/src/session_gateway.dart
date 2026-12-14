@@ -178,7 +178,7 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
     // receipt and then receive the original result.
     try {
       await onActionProcessed?.call();
-    } catch (error, stackTrace) {
+    } catch (error) {
       if (!_errors.isClosed) _errors.add(error);
       await peer.close(
         code: 1011,
