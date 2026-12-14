@@ -562,9 +562,10 @@ void main() {
     });
 
     final pair = _MemoryTransport.pair();
+    final serverTransport = pair.$2;
     final client = ProtocolPeer(pair.$1);
     final gateway = hub.attachController(
-      peer: ProtocolPeer(pair.$2),
+      peer: ProtocolPeer(serverTransport),
       playerId: 'player-a',
     );
     final incoming = StreamIterator<Envelope>(client.messages);
@@ -583,7 +584,11 @@ void main() {
         ),
       ));
 
-      expect(await incoming.moveNext(), isFalse);
+      // This in-memory transport deliberately does not propagate a close to
+      // the opposite endpoint, so assert the host-side close directly rather
+      // than waiting for the client stream to terminate.
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+      expect(serverTransport.isOpen, isFalse);
       expect(game.state, 1);
       expect(game.stateVersion, initial.stateVersion + 1);
     } finally {
