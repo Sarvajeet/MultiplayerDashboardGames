@@ -461,4 +461,136 @@ void main() {
     }
   });
 
+  test('does not acknowledge an action until checkpoint persistence completes',
+      () async {
+    final game = AuthoritativeGameSession<int, _Action, int, String>.start(
+      lobby: _lobby(),
+      definition: _MultiplayerGame(),
+      seed: 23,
+      nowEpochMs: 104,
+    );
+    final hub = ProtocolSessionHub<int, _Action, int, String>(
+      session: game,
+      encoder: _encoder(),
+      decodeAction: (bytes) {
+        if (bytes.length != 1 || bytes.single != 1) {
+          throw const FormatException('Invalid action bytes.');
+        }
+        return _Action.increment;
+      },
+      nowEpochMs: () => 105,
+    );
+    final persistenceEntered = Completer<void>();
+    final allowPersistenceToFinish = Completer<void>();
+    hub.setActionPersistenceHandler(() async {
+      if (!persistenceEntered.isCompleted) persistenceEntered.complete();
+      await allowPersistenceToFinish.future;
+    });
+
+    final pair = _MemoryTransport.pair();
+    final client = ProtocolPeer(pair.$1);
+    final gateway = hub.attachController(
+      peer: ProtocolPeer(pair.$2),
+      playerId: 'player-a',
+    );
+    final incoming = StreamIterator<Envelope>(client.messages);
+    try {
+      await gateway.start();
+      expect(await incoming.moveNext(), isTrue);
+      final initial = incoming.current.body as Snapshot;
+      final request = ActionRequest(
+        clientActionId: 'persist-before-ack',
+        baseVersion: initial.stateVersion,
+        action: [1],
+      );
+      await client.send(Envelope(
+        protocolMajor: 1,
+        sequence: 1,
+        acknowledgement: 0,
+        body: request,
+      ));
+
+      await persistenceEntered.future;
+      expect(game.state, 1);
+
+      var receivedBeforePersistence = false;
+      final receiptFuture = incoming.moveNext().then((received) {
+        receivedBeforePersistence = true;
+        return received;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+      expect(receivedBeforePersistence, isFalse);
+
+      allowPersistenceToFinish.complete();
+      expect(await receiptFuture, isTrue);
+      final receipt = incoming.current.body as ActionResult;
+      expect(receipt.accepted, isTrue);
+      expect(receipt.clientActionId, request.clientActionId);
+      expect(await incoming.moveNext(), isTrue);
+      expect(incoming.current.body, isA<EventBatch>());
+      expect(await incoming.moveNext(), isTrue);
+      expect(
+        utf8.decode((incoming.current.body as Snapshot).publicView),
+        'public:1',
+      );
+    } finally {
+      if (!allowPersistenceToFinish.isCompleted) {
+        allowPersistenceToFinish.complete();
+      }
+      await incoming.cancel();
+      await hub.close();
+      await client.close();
+    }
+  });
+
+  test('closes the controller connection rather than acking an unpersisted move',
+      () async {
+    final game = AuthoritativeGameSession<int, _Action, int, String>.start(
+      lobby: _lobby(),
+      definition: _MultiplayerGame(),
+      seed: 29,
+      nowEpochMs: 104,
+    );
+    final hub = ProtocolSessionHub<int, _Action, int, String>(
+      session: game,
+      encoder: _encoder(),
+      decodeAction: (_) => _Action.increment,
+      nowEpochMs: () => 105,
+    );
+    hub.setActionPersistenceHandler(() async {
+      throw StateError('disk unavailable');
+    });
+
+    final pair = _MemoryTransport.pair();
+    final client = ProtocolPeer(pair.$1);
+    final gateway = hub.attachController(
+      peer: ProtocolPeer(pair.$2),
+      playerId: 'player-a',
+    );
+    final incoming = StreamIterator<Envelope>(client.messages);
+    try {
+      await gateway.start();
+      expect(await incoming.moveNext(), isTrue);
+      final initial = incoming.current.body as Snapshot;
+      await client.send(Envelope(
+        protocolMajor: 1,
+        sequence: 1,
+        acknowledgement: 0,
+        body: ActionRequest(
+          clientActionId: 'must-not-ack',
+          baseVersion: initial.stateVersion,
+          action: [1],
+        ),
+      ));
+
+      expect(await incoming.moveNext(), isFalse);
+      expect(game.state, 1);
+      expect(game.stateVersion, initial.stateVersion + 1);
+    } finally {
+      await incoming.cancel();
+      await hub.close();
+      await client.close();
+    }
+  });
+
 }
