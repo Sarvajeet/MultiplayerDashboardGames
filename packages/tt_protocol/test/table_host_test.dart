@@ -348,6 +348,196 @@ void main() {
     }
   });
 
+
+  test('resumed phone replay is deduplicated after a complete host restart',
+      () async {
+    final firstHost = await ProtocolTableHost.bind<int, _Action, int, String>(
+      session: _game(),
+      encoder: _encoder(),
+      decodeAction: (bytes) {
+        if (bytes.length != 1 || bytes.single != 1) {
+          throw const FormatException('Invalid action bytes.');
+        }
+        return _Action.increment;
+      },
+      nowEpochMs: () => 105,
+      randomBytes: _deterministicRandom(),
+      address: InternetAddress.loopbackIPv4,
+      requireTls: false,
+    );
+
+    final firstInvite = firstHost.invitePlayer(
+      playerId: 'player-a',
+      nowEpochMs: 105,
+    );
+    final firstTransport = await WebSocketClient.connect(
+      Uri(
+        scheme: 'ws',
+        host: InternetAddress.loopbackIPv4.address,
+        port: firstHost.port,
+        path: '/ws',
+      ),
+    );
+    final firstPeer = ProtocolPeer(firstTransport);
+    final firstIncoming = StreamIterator<Envelope>(firstPeer.messages);
+
+    ProtocolTableHost<int, _Action, int, String>? restoredHost;
+    ProtocolPeer? resumedPeer;
+    StreamIterator<Envelope>? resumedIncoming;
+    try {
+      expect(await firstIncoming.moveNext(), isTrue);
+      final challenge = firstIncoming.current.body as Challenge;
+      await firstPeer.send(Envelope(
+        protocolMajor: 1,
+        sequence: 1,
+        acknowledgement: firstIncoming.current.sequence,
+        body: Hello(
+          clientVersion: '0.1.0',
+          minProtocolMajor: 1,
+          maxProtocolMajor: 1,
+          pairingTicketId: firstInvite.ticketId,
+          challengeId: challenge.challengeId,
+          pairingProof: PairingAuthority.createProof(
+            invite: firstInvite,
+            challenge: challenge,
+            protocolMajor: 1,
+          ),
+        ),
+      ));
+
+      expect(await firstIncoming.moveNext(), isTrue);
+      final firstWelcome = firstIncoming.current.body as Welcome;
+      expect(await firstIncoming.moveNext(), isTrue);
+      final beforeMove = firstIncoming.current.body as Snapshot;
+      final request = ActionRequest(
+        clientActionId: 'survive-full-host-restart',
+        baseVersion: beforeMove.stateVersion,
+        action: [1],
+      );
+      await firstPeer.send(Envelope(
+        protocolMajor: 1,
+        sequence: 2,
+        acknowledgement: firstIncoming.current.sequence,
+        body: request,
+      ));
+
+      expect(await firstIncoming.moveNext(), isTrue);
+      final firstReceipt = firstIncoming.current.body as ActionResult;
+      expect(firstReceipt.accepted, isTrue);
+      expect(await firstIncoming.moveNext(), isTrue);
+      expect(firstIncoming.current.body, isA<EventBatch>());
+      expect(await firstIncoming.moveNext(), isTrue);
+      expect(
+        utf8.decode((firstIncoming.current.body as Snapshot).publicView),
+        'public:1',
+      );
+      expect(firstHost.session.state, 1);
+
+      // These are the three pieces written together by the encrypted host
+      // checkpoint: authoritative game state, pairing registry and receipts.
+      final gameSnapshot = firstHost.session.createSnapshot(
+        encodeState: (state) => {'value': state},
+      );
+      final pairingSnapshot = firstHost.pairingAuthority.exportSnapshot();
+      final receiptSnapshot =
+          firstHost.hub.exportActionDeduplicationSnapshot();
+      await firstIncoming.cancel();
+      await firstPeer.close();
+      await firstHost.close();
+
+      final restoredGame =
+          AuthoritativeGameSession<int, _Action, int, String>.restoreFromSnapshot(
+        snapshot: gameSnapshot,
+        definition: _Game(),
+        decodeState: (state) => state['value']! as int,
+      );
+      final restoredAuthority = PairingAuthority.restoreSnapshot(
+        snapshot: pairingSnapshot,
+        nowEpochMs: 108,
+        randomBytes: _deterministicRandom(),
+      );
+      restoredHost =
+          await ProtocolTableHost.bind<int, _Action, int, String>(
+        session: restoredGame,
+        encoder: _encoder(),
+        decodeAction: (bytes) {
+          if (bytes.length != 1 || bytes.single != 1) {
+            throw const FormatException('Invalid action bytes.');
+          }
+          return _Action.increment;
+        },
+        nowEpochMs: () => 109,
+        randomBytes: _deterministicRandom(),
+        restoredPairingAuthority: restoredAuthority,
+        restoredActionDeduplicationSnapshot: receiptSnapshot,
+        address: InternetAddress.loopbackIPv4,
+        requireTls: false,
+      );
+
+      final resumedTransport = await WebSocketClient.connect(
+        Uri(
+          scheme: 'ws',
+          host: InternetAddress.loopbackIPv4.address,
+          port: restoredHost.port,
+          path: '/ws',
+        ),
+      );
+      resumedPeer = ProtocolPeer(resumedTransport);
+      resumedIncoming = StreamIterator<Envelope>(resumedPeer.messages);
+      expect(await resumedIncoming.moveNext(), isTrue);
+      final resumedChallenge = resumedIncoming.current.body as Challenge;
+      await resumedPeer.send(Envelope(
+        protocolMajor: 1,
+        sequence: 1,
+        acknowledgement: resumedIncoming.current.sequence,
+        body: Hello(
+          clientVersion: '0.1.0',
+          minProtocolMajor: 1,
+          maxProtocolMajor: 1,
+          sessionToken: firstWelcome.sessionToken,
+        ),
+      ));
+
+      expect(await resumedIncoming.moveNext(), isTrue);
+      final resumedWelcome = resumedIncoming.current.body as Welcome;
+      expect(resumedWelcome.sessionId, firstWelcome.sessionId);
+      expect(resumedWelcome.seatId, firstWelcome.seatId);
+      expect(resumedWelcome.sessionToken, isNot(firstWelcome.sessionToken));
+      expect(await resumedIncoming.moveNext(), isTrue);
+      final recoveredSnapshot = resumedIncoming.current.body as Snapshot;
+      expect(
+        utf8.decode(recoveredSnapshot.publicView),
+        'public:1',
+      );
+
+      await resumedPeer.send(Envelope(
+        protocolMajor: 1,
+        sequence: 2,
+        acknowledgement: resumedIncoming.current.sequence,
+        body: request,
+      ));
+      expect(await resumedIncoming.moveNext(), isTrue);
+      final replayReceipt = resumedIncoming.current.body as ActionResult;
+      expect(replayReceipt.accepted, isTrue);
+      expect(replayReceipt.clientActionId, firstReceipt.clientActionId);
+      expect(replayReceipt.stateVersion, firstReceipt.stateVersion);
+      expect(await resumedIncoming.moveNext(), isTrue);
+      expect(
+        utf8.decode((resumedIncoming.current.body as Snapshot).publicView),
+        'public:1',
+      );
+      expect(restoredGame.state, 1);
+      expect(restoredGame.stateVersion, gameSnapshot.stateVersion);
+    } finally {
+      await firstIncoming.cancel();
+      await resumedIncoming?.cancel();
+      await firstPeer.close();
+      await resumedPeer?.close();
+      await firstHost.close();
+      await restoredHost?.close();
+    }
+  });
+
   test('host requires TLS unless development mode is explicitly enabled',
       () async {
     await expectLater(
