@@ -39,6 +39,7 @@ final class ProtocolTableHost<S, A, PV, IV> {
     int Function()? nowMicros,
     PairingRandomBytes? randomBytes,
     PairingAuthority? restoredPairingAuthority,
+    Map<String, Object?>? restoredActionDeduplicationSnapshot,
     InternetAddress? address,
     int port = 0,
     String path = '/ws',
@@ -67,6 +68,8 @@ final class ProtocolTableHost<S, A, PV, IV> {
       nowEpochMs: nowEpochMs,
       nowMicros: nowMicros,
       protocolMajor: protocolMajor,
+      restoredActionDeduplicationSnapshot:
+          restoredActionDeduplicationSnapshot,
     );
     final server = await ProtocolPairingServer.bind(
       authority: authority,
