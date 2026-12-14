@@ -58,6 +58,7 @@ final class SheddingHostRuntime {
           'version': 1,
           'titleId': session.definition.info.id,
           'pairingAuthority': host.pairingAuthority.exportSnapshot(),
+          'actionDeduplication': host.hub.exportActionDeduplicationSnapshot(),
           'certificateSha256': certificateSha256,
           'hostUri': hostUri.toString(),
         },
@@ -163,6 +164,16 @@ final class SheddingHostRuntime {
       snapshot: Map<String, Object?>.from(rawPairing),
       nowEpochMs: nowEpochMs,
     );
+    final rawDeduplication = metadata['actionDeduplication'];
+    final Map<String, Object?>? deduplicationSnapshot;
+    if (rawDeduplication == null) {
+      deduplicationSnapshot = null;
+    } else if (rawDeduplication is Map) {
+      deduplicationSnapshot = Map<String, Object?>.from(rawDeduplication);
+    } else {
+      throw const FormatException('Checkpoint action deduplication data is invalid.');
+    }
+
     final protocolHost = await ProtocolTableHost.bind<
         SheddingState, SheddingAction, SheddingPublicView, SheddingPrivateView>(
       session: gameSession,
@@ -182,6 +193,7 @@ final class SheddingHostRuntime {
       securityContext: securityContext,
       requireTls: true,
       restoredPairingAuthority: pairingAuthority,
+      restoredActionDeduplicationSnapshot: deduplicationSnapshot,
     );
 
     return SheddingHostRuntime._(
