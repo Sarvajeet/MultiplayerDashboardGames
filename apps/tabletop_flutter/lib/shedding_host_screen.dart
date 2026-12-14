@@ -148,6 +148,7 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
         certificateSha256: fingerprint,
         advertisedHost: advertisedHost,
         nowEpochMs: DateTime.now().millisecondsSinceEpoch,
+        checkpointStore: store,
         port: savedHostUri.port,
         path: savedHostUri.path.isEmpty ? '/ws' : savedHostUri.path,
       );
@@ -190,12 +191,14 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
         privateKeyPem: privateKeyPem,
       );
       final advertisedHost = await _discoverLanAddress();
+      final checkpointStore = await _ensureCheckpointStore();
       final runtime = await SheddingHostRuntime.start(
         launch: widget.launch,
         playerCount: widget.players,
         securityContext: securityContext,
         certificateSha256: fingerprint,
         advertisedHost: advertisedHost,
+        checkpointStore: checkpointStore,
       );
       final invites = runtime.createSeatInvites();
       if (!mounted) {
@@ -208,7 +211,6 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
         _starting = false;
       });
       try {
-        await _ensureCheckpointStore();
         await _persistCheckpoint(runtime, force: true);
       } catch (checkpointError) {
         if (mounted) {
