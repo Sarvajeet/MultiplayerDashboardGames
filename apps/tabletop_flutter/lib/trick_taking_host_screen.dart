@@ -174,6 +174,7 @@ class _TrickTakingHostSetupScreenState
         certificateSha256: fingerprint,
         advertisedHost: advertisedHost,
         nowEpochMs: DateTime.now().millisecondsSinceEpoch,
+        checkpointStore: store,
         port: savedHostUri.port,
         path: savedHostUri.path.isEmpty ? '/ws' : savedHostUri.path,
       );
@@ -218,12 +219,14 @@ class _TrickTakingHostSetupScreenState
         privateKeyPem: privateKeyPem,
       );
       final advertisedHost = await _discoverLanAddress();
+      final checkpointStore = await _ensureCheckpointStore();
       final runtime = await TrickTakingHostRuntime.start(
         launch: widget.launch,
         playerCount: widget.players,
         securityContext: securityContext,
         certificateSha256: fingerprint,
         advertisedHost: advertisedHost,
+        checkpointStore: checkpointStore,
       );
       final invites = runtime.createSeatInvites();
       if (!mounted) {
@@ -236,7 +239,6 @@ class _TrickTakingHostSetupScreenState
         _starting = false;
       });
       try {
-        await _ensureCheckpointStore();
         await _persistCheckpoint(runtime, force: true);
       } catch (checkpointError) {
         if (mounted) {
