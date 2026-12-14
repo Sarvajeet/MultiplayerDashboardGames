@@ -222,4 +222,153 @@ void main() {
     expect(game.state, 1);
   });
 
+  test('deduplication receipts survive checkpoint export and restore', () {
+    final original = ActionRequestDeduplicator();
+    final firstRequest = ActionRequest(
+      clientActionId: 'checkpoint-action-1',
+      baseVersion: 4,
+      action: [1, 2, 3],
+    );
+    final first = original.process(
+      playerId: 'player-host',
+      request: firstRequest,
+      currentStateVersion: 4,
+      apply: () => ProtocolActionOutcome(
+        result: ActionResult(
+          clientActionId: firstRequest.clientActionId,
+          stateVersion: 5,
+          accepted: true,
+          reasonCode: '',
+          message: '',
+        ),
+        events: const [],
+      ),
+    );
+
+    final restored = ActionRequestDeduplicator.restoreSnapshot(
+      snapshot: original.exportSnapshot(),
+    );
+    final replay = restored.process(
+      playerId: 'player-host',
+      request: firstRequest,
+      currentStateVersion: 5,
+      apply: () => throw StateError('A restored duplicate must not be applied.'),
+    );
+
+    expect(first.result.accepted, isTrue);
+    expect(replay.isDuplicate, isTrue);
+    expect(replay.result.accepted, isTrue);
+    expect(replay.result.clientActionId, 'checkpoint-action-1');
+    expect(replay.result.stateVersion, 5);
+    expect(replay.events, isEmpty);
+    expect(restored.length, 1);
+  });
+
+  test('restored deduplication cache preserves conflict protection and FIFO',
+      () {
+    final original = ActionRequestDeduplicator(maxEntries: 2);
+    ProtocolActionOutcome accepted(String id, int version) =>
+        ProtocolActionOutcome(
+          result: ActionResult(
+            clientActionId: id,
+            stateVersion: version,
+            accepted: true,
+            reasonCode: '',
+            message: '',
+          ),
+        );
+    void record(String id, int version) {
+      original.process(
+        playerId: 'player-host',
+        request: ActionRequest(
+          clientActionId: id,
+          baseVersion: version,
+          action: [version],
+        ),
+        currentStateVersion: version,
+        apply: () => accepted(id, version),
+      );
+    }
+
+    record('first', 1);
+    record('second', 2);
+    final restored = ActionRequestDeduplicator.restoreSnapshot(
+      snapshot: original.exportSnapshot(),
+      maxEntries: 2,
+    );
+
+    final conflict = restored.process(
+      playerId: 'player-host',
+      request: ActionRequest(
+        clientActionId: 'second',
+        baseVersion: 2,
+        action: [99],
+      ),
+      currentStateVersion: 3,
+      apply: () => throw StateError('Conflicting ids must not be applied.'),
+    );
+    expect(conflict.result.reasonCode, 'duplicateActionIdConflict');
+
+    record('third', 3);
+    final restoredAfterEviction = ActionRequestDeduplicator.restoreSnapshot(
+      snapshot: original.exportSnapshot(),
+      maxEntries: 2,
+    );
+    final evicted = restoredAfterEviction.process(
+      playerId: 'player-host',
+      request: ActionRequest(
+        clientActionId: 'first',
+        baseVersion: 1,
+        action: [1],
+      ),
+      currentStateVersion: 3,
+      apply: () => accepted('first', 4),
+    );
+    expect(evicted.isDuplicate, isFalse);
+  });
+
+  test('rejects malformed or oversized deduplication snapshots', () {
+    expect(
+      () => ActionRequestDeduplicator.restoreSnapshot(
+        snapshot: {'schema': 'wrong', 'version': 1, 'entries': []},
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => ActionRequestDeduplicator.restoreSnapshot(
+        snapshot: {
+          'schema': 'tabletop.action-deduplication',
+          'version': 1,
+          'entries': [
+            {
+              'playerId': 'p',
+              'clientActionId': 'x',
+              'baseVersion': 0,
+              'action': 'AQ',
+              'result': {
+                'stateVersion': 1,
+                'accepted': true,
+                'reasonCode': '',
+                'message': '',
+              },
+            },
+            {
+              'playerId': 'p',
+              'clientActionId': 'x',
+              'baseVersion': 0,
+              'action': 'AQ',
+              'result': {
+                'stateVersion': 1,
+                'accepted': true,
+                'reasonCode': '',
+                'message': '',
+              },
+            },
+          ],
+        },
+      ),
+      throwsFormatException,
+    );
+  });
+
 }
