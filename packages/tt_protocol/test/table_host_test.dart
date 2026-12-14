@@ -485,7 +485,7 @@ void main() {
       resumedPeer = ProtocolPeer(resumedTransport);
       resumedIncoming = StreamIterator<Envelope>(resumedPeer.messages);
       expect(await resumedIncoming.moveNext(), isTrue);
-      final resumedChallenge = resumedIncoming.current.body as Challenge;
+      expect(resumedIncoming.current.body, isA<Challenge>());
       await resumedPeer.send(Envelope(
         protocolMajor: 1,
         sequence: 1,
@@ -502,7 +502,10 @@ void main() {
       final resumedWelcome = resumedIncoming.current.body as Welcome;
       expect(resumedWelcome.sessionId, firstWelcome.sessionId);
       expect(resumedWelcome.seatId, firstWelcome.seatId);
-      expect(resumedWelcome.sessionToken, isNot(firstWelcome.sessionToken));
+      expect(
+        resumedWelcome.sessionToken,
+        isNot(equals(firstWelcome.sessionToken)),
+      );
       expect(await resumedIncoming.moveNext(), isTrue);
       final recoveredSnapshot = resumedIncoming.current.body as Snapshot;
       expect(
