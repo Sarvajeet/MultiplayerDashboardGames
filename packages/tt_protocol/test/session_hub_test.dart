@@ -335,4 +335,130 @@ void main() {
       await clientBoard.close();
     }
   });
+  test('restored hub returns the original receipt without reapplying a move',
+      () async {
+    final originalGame =
+        AuthoritativeGameSession<int, _Action, int, String>.start(
+      lobby: _lobby(),
+      definition: _MultiplayerGame(),
+      seed: 17,
+      nowEpochMs: 104,
+    );
+    ProtocolSessionHub<int, _Action, int, String> createHub(
+      AuthoritativeGameSession<int, _Action, int, String> session, {
+      Map<String, Object?>? deduplicationSnapshot,
+    }) =>
+        ProtocolSessionHub<int, _Action, int, String>(
+          session: session,
+          encoder: _encoder(),
+          decodeAction: (bytes) {
+            if (bytes.length != 1 || bytes.single != 1) {
+              throw const FormatException('Invalid action bytes.');
+            }
+            return _Action.increment;
+          },
+          nowEpochMs: () => 105,
+          restoredActionDeduplicationSnapshot: deduplicationSnapshot,
+        );
+
+    final originalHub = createHub(originalGame);
+    final originalPair = _MemoryTransport.pair();
+    final originalClient = ProtocolPeer(originalPair.$1);
+    final originalGateway = originalHub.attachController(
+      peer: ProtocolPeer(originalPair.$2),
+      playerId: 'player-a',
+    );
+    final originalIncoming = StreamIterator<Envelope>(originalClient.messages);
+
+    ProtocolSessionHub<int, _Action, int, String>? restoredHub;
+    ProtocolPeer? restoredClient;
+    StreamIterator<Envelope>? restoredIncoming;
+    try {
+      await originalGateway.start();
+      expect(await originalIncoming.moveNext(), isTrue);
+      expect((originalIncoming.current.body as Snapshot).stateVersion,
+          originalGame.stateVersion);
+
+      final request = ActionRequest(
+        clientActionId: 'survives-host-restart',
+        baseVersion: originalGame.stateVersion,
+        action: [1],
+      );
+      await originalClient.send(Envelope(
+        protocolMajor: 1,
+        sequence: 1,
+        acknowledgement: 0,
+        body: request,
+      ));
+      expect(await originalIncoming.moveNext(), isTrue);
+      final originalReceipt = originalIncoming.current.body as ActionResult;
+      expect(originalReceipt.accepted, isTrue);
+      expect(await originalIncoming.moveNext(), isTrue);
+      expect(originalIncoming.current.body, isA<EventBatch>());
+      expect(await originalIncoming.moveNext(), isTrue);
+      expect(
+        utf8.decode((originalIncoming.current.body as Snapshot).publicView),
+        'public:1',
+      );
+      expect(originalGame.state, 1);
+
+      // Recreate both the authoritative session and protocol hub from the
+      // same encrypted-checkpoint payloads used by host recovery.
+      final gameSnapshot = originalGame.createSnapshot(
+        encodeState: (state) => {'value': state},
+      );
+      final restoredGame =
+          AuthoritativeGameSession<int, _Action, int, String>.restoreFromSnapshot(
+        snapshot: gameSnapshot,
+        definition: _MultiplayerGame(),
+        decodeState: (state) => state['value']! as int,
+      );
+      restoredHub = createHub(
+        restoredGame,
+        deduplicationSnapshot:
+            originalHub.exportActionDeduplicationSnapshot(),
+      );
+      final restoredPair = _MemoryTransport.pair();
+      restoredClient = ProtocolPeer(restoredPair.$1);
+      final restoredGateway = restoredHub.attachController(
+        peer: ProtocolPeer(restoredPair.$2),
+        playerId: 'player-a',
+      );
+      restoredIncoming = StreamIterator<Envelope>(restoredClient.messages);
+
+      await restoredGateway.start();
+      expect(await restoredIncoming.moveNext(), isTrue);
+      expect(
+        utf8.decode(
+          (restoredIncoming.current.body as Snapshot).publicView,
+        ),
+        'public:1',
+      );
+
+      await restoredClient.send(Envelope(
+        protocolMajor: 1,
+        sequence: 1,
+        acknowledgement: 0,
+        body: request,
+      ));
+      expect(await restoredIncoming.moveNext(), isTrue);
+      final restoredReceipt = restoredIncoming.current.body as ActionResult;
+      expect(restoredReceipt.accepted, isTrue);
+      expect(restoredReceipt.clientActionId, originalReceipt.clientActionId);
+      expect(restoredReceipt.stateVersion, originalReceipt.stateVersion);
+      expect(await restoredIncoming.moveNext(), isTrue);
+      final duplicateSnapshot = restoredIncoming.current.body as Snapshot;
+      expect(utf8.decode(duplicateSnapshot.publicView), 'public:1');
+      expect(restoredGame.state, 1);
+      expect(restoredGame.stateVersion, originalGame.stateVersion);
+    } finally {
+      await originalIncoming.cancel();
+      await restoredIncoming?.cancel();
+      await originalHub.close();
+      await restoredHub?.close();
+      await originalClient.close();
+      await restoredClient?.close();
+    }
+  });
+
 }
