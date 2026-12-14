@@ -40,6 +40,7 @@ final class ProtocolSessionHub<S, A, PV, IV> {
 
   final Set<ProtocolSessionGateway<S, A, PV, IV>> _gateways = {};
   final ActionRequestDeduplicator _deduplicator;
+  Future<void> Function()? _actionPersistenceHandler;
   bool _closed = false;
 
   bool get isClosed => _closed;
@@ -48,6 +49,14 @@ final class ProtocolSessionHub<S, A, PV, IV> {
   /// Export this alongside the game snapshot inside an encrypted checkpoint.
   Map<String, Object?> exportActionDeduplicationSnapshot() =>
       _deduplicator.exportSnapshot();
+
+  /// Installs a durable checkpoint barrier invoked before every action receipt.
+  /// The handler also runs for retries so a previously unacknowledged receipt
+  /// can be committed before the host confirms it.
+  void setActionPersistenceHandler(Future<void> Function()? handler) {
+    if (_closed) throw StateError('Session hub is closed.');
+    _actionPersistenceHandler = handler;
+  }
 
   ProtocolSessionGateway<S, A, PV, IV> attachController({
     required ProtocolPeer peer,
@@ -93,6 +102,9 @@ final class ProtocolSessionHub<S, A, PV, IV> {
       nowMicros: nowMicros,
       protocolMajor: protocolMajor,
       onActionApplied: _broadcastAction,
+      onActionProcessed: () async {
+        await _actionPersistenceHandler?.call();
+      },
     );
     _gateways.add(gateway);
     unawaited(peer.done.then((_) => _gateways.remove(gateway)));
