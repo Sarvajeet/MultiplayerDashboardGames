@@ -589,14 +589,24 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
         _pendingAction != null) {
       return;
     }
-    late final TabletopControllerCredential credential;
-    late final _PendingTabletopAction pending;
+
+    // Lock the action surface before the first await so rapid taps cannot
+    // queue more than one move while the secure journal is being written.
+    setState(() {
+      _submitting = true;
+      _status = 'Securing move…';
+      _error = null;
+    });
+
+    _PendingTabletopAction? pending;
+    var journaled = false;
     try {
-      final savedCredential = await _credentialStore.read();
-      if (savedCredential == null || savedCredential.sessionId.isEmpty) {
-        throw StateError('Secure seat credentials are unavailable. Reconnect before sending a move.');
+      final credential = await _credentialStore.read();
+      if (credential == null || credential.sessionId.isEmpty) {
+        throw StateError(
+          'Secure seat credentials are unavailable. Reconnect before sending a move.',
+        );
       }
-      credential = savedCredential;
       pending = _PendingTabletopAction(
         clientActionId:
             'phone-${DateTime.now().microsecondsSinceEpoch}-${++_actionSequence}',
@@ -611,17 +621,13 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
         baseVersion: pending.baseVersion,
         encodedAction: pending.encodedAction,
       ));
-    } catch (error) {
-      if (mounted) setState(() => _error = 'Could not safely journal this move: $error');
-      return;
-    }
-    setState(() {
-      _pendingAction = pending;
-      _submitting = true;
-      _status = 'Sending move…';
-      _error = null;
-    });
-    try {
+      journaled = true;
+      if (!mounted) return;
+
+      setState(() {
+        _pendingAction = pending;
+        _status = 'Sending move…';
+      });
       await client.submitAction(
         baseVersion: pending.baseVersion,
         encodedAction: pending.encodedAction,
@@ -630,12 +636,18 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
     } catch (error) {
       if (mounted) {
         setState(() {
-          _submitting = true;
-          _status = 'Move not confirmed · reconnecting…';
+          if (journaled && pending != null) {
+            _pendingAction = pending;
+            _submitting = true;
+            _status = 'Move not confirmed · reconnecting…';
+          } else {
+            _submitting = false;
+            _status = null;
+          }
           _error = error.toString();
         });
       }
-      unawaited(client.close());
+      if (journaled) unawaited(client.close());
     }
   }
 
