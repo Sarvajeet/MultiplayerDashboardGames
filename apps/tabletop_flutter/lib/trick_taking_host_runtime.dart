@@ -61,6 +61,8 @@ final class TrickTakingHostRuntime {
   TrickScoreResult? get lastRoundScore => _lastRoundScore;
 
   List<TrickTakingSeatInvite>? _seatInvites;
+  FileTabletopCheckpointStore? _actionCheckpointStore;
+  Future<void> _checkpointWriteTail = Future<void>.value();
 
   /// Creates a complete, JSON-compatible checkpoint for this hosted match.
   ///
@@ -84,8 +86,29 @@ final class TrickTakingHostRuntime {
       );
 
   /// Persists the current checkpoint through an encrypted file store.
-  Future<void> persistCheckpoint(FileTabletopCheckpointStore store) =>
-      store.save(session.table.id, createCheckpoint());
+  /// Serializes checkpoint writes so action barriers and UI saves cannot
+  /// overwrite one another out of order.
+  Future<void> persistCheckpoint(FileTabletopCheckpointStore store) {
+    final checkpoint = createCheckpoint();
+    final write = _checkpointWriteTail.then(
+      (_) => store.save(session.table.id, checkpoint),
+    );
+    _checkpointWriteTail = write.catchError(
+      (Object error, StackTrace stackTrace) {},
+    );
+    return write;
+  }
+
+  /// Installs the durable write-ahead barrier before player invites are shown.
+  void enableActionCheckpointing(FileTabletopCheckpointStore store) {
+    _actionCheckpointStore = store;
+    host.hub.setActionPersistenceHandler(_persistActionCheckpoint);
+  }
+
+  Future<void> _persistActionCheckpoint() async {
+    final store = _actionCheckpointStore;
+    if (store != null) await persistCheckpoint(store);
+  }
 
   /// Loads and restores a checkpoint by table id. Returns null if no save exists.
   static Future<TrickTakingHostRuntime?> restoreFromStore({
@@ -96,6 +119,7 @@ final class TrickTakingHostRuntime {
     required String certificateSha256,
     required String advertisedHost,
     required int nowEpochMs,
+    FileTabletopCheckpointStore? checkpointStore,
     InternetAddress? bindAddress,
     int port = 0,
     String path = '/ws',
@@ -109,6 +133,7 @@ final class TrickTakingHostRuntime {
       certificateSha256: certificateSha256,
       advertisedHost: advertisedHost,
       nowEpochMs: nowEpochMs,
+      checkpointStore: checkpointStore ?? store,
       bindAddress: bindAddress,
       port: port,
       path: path,
@@ -127,6 +152,7 @@ final class TrickTakingHostRuntime {
     required String certificateSha256,
     required String advertisedHost,
     required int nowEpochMs,
+    FileTabletopCheckpointStore? checkpointStore,
     InternetAddress? bindAddress,
     int port = 0,
     String path = '/ws',
@@ -253,7 +279,7 @@ final class TrickTakingHostRuntime {
       restoredActionDeduplicationSnapshot: deduplicationSnapshot,
     );
 
-    return TrickTakingHostRuntime._(
+    final runtime = TrickTakingHostRuntime._(
       session: gameSession,
       host: protocolHost,
       hostUri: Uri(
@@ -268,6 +294,10 @@ final class TrickTakingHostRuntime {
       matchState: matchState,
       lastRoundScore: lastScore,
     );
+    if (checkpointStore != null) {
+      runtime.enableActionCheckpointing(checkpointStore);
+    }
+    return runtime;
   }
 
   static String _checkpointString(Object? value, String field) {
@@ -336,6 +366,7 @@ final class TrickTakingHostRuntime {
     int port = 0,
     String path = '/ws',
     int? seed,
+    FileTabletopCheckpointStore? checkpointStore,
   }) async {
     final fingerprint =
         TabletopHostSecurity.normalizeFingerprint(certificateSha256);
@@ -373,7 +404,7 @@ final class TrickTakingHostRuntime {
       launch,
       gameSession.table.seats.map((seat) => seat.id).toList(growable: false),
     );
-    return TrickTakingHostRuntime._(
+    final runtime = TrickTakingHostRuntime._(
       session: gameSession,
       host: protocolHost,
       hostUri: Uri(
@@ -387,6 +418,10 @@ final class TrickTakingHostRuntime {
       match: match,
       matchState: match.initialState,
     );
+    if (checkpointStore != null) {
+      runtime.enableActionCheckpointing(checkpointStore);
+    }
+    return runtime;
   }
 
   /// Creates one private, one-use ticket per seat. Never log this payload.
