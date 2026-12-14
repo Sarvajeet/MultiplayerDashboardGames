@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:tt_engine/tt_engine.dart';
@@ -36,6 +37,132 @@ final class ActionRequestDeduplicator {
 
   int get length => _entries.length;
 
+  /// Recreates a bounded idempotency cache from an encrypted host checkpoint.
+  ///
+  /// Only action inputs and the original result receipt are persisted. Events
+  /// are intentionally omitted because duplicate requests receive a fresh
+  /// snapshot and must never replay historical animations or private events.
+  factory ActionRequestDeduplicator.restoreSnapshot({
+    required Map<String, Object?> snapshot,
+    int maxEntries = 512,
+  }) {
+    final deduplicator = ActionRequestDeduplicator(maxEntries: maxEntries);
+    deduplicator._restoreSnapshot(snapshot);
+    return deduplicator;
+  }
+
+  /// Exports the current FIFO cache as JSON-compatible data.
+  ///
+  /// The caller must place this value inside its encrypted table checkpoint.
+  Map<String, Object?> exportSnapshot() => {
+        'schema': 'tabletop.action-deduplication',
+        'version': 1,
+        'entries': _entries.values.map((entry) => {
+              'playerId': entry.playerId,
+              'clientActionId': entry.clientActionId,
+              'baseVersion': entry.baseVersion,
+              'action': base64Url.encode(entry.action).replaceAll('=', ''),
+              'result': {
+                'stateVersion': entry.outcome.result.stateVersion,
+                'accepted': entry.outcome.result.accepted,
+                'reasonCode': entry.outcome.result.reasonCode,
+                'message': entry.outcome.result.message,
+              },
+            }).toList(growable: false),
+      };
+
+  void _restoreSnapshot(Map<String, Object?> snapshot) {
+    if (snapshot['schema'] != 'tabletop.action-deduplication' ||
+        snapshot['version'] != 1 ||
+        snapshot['entries'] is! List) {
+      throw const FormatException(
+        'Unsupported action deduplication checkpoint.',
+      );
+    }
+    final entries = snapshot['entries']! as List;
+    if (entries.length > maxEntries) {
+      throw const FormatException(
+        'Action deduplication checkpoint exceeds its entry limit.',
+      );
+    }
+
+    final restored = LinkedHashMap<String, _DeduplicatedAction>();
+    for (final raw in entries) {
+      if (raw is! Map) {
+        throw const FormatException(
+          'Action deduplication entry must be an object.',
+        );
+      }
+      final entry = Map<String, Object?>.from(raw);
+      final playerId = entry['playerId'];
+      final clientActionId = entry['clientActionId'];
+      final baseVersion = entry['baseVersion'];
+      final action = entry['action'];
+      final rawResult = entry['result'];
+      if (playerId is! String ||
+          playerId.isEmpty ||
+          playerId.length > 256 ||
+          clientActionId is! String ||
+          clientActionId.isEmpty ||
+          clientActionId.length > 256 ||
+          baseVersion is! int ||
+          baseVersion < 0 ||
+          action is! String ||
+          rawResult is! Map) {
+        throw const FormatException(
+          'Action deduplication entry fields are invalid.',
+        );
+      }
+
+      final decodedAction = base64Url.decode(base64Url.normalize(action));
+      if (decodedAction.isEmpty || decodedAction.length > 65536) {
+        throw const FormatException(
+          'Action deduplication payload size is invalid.',
+        );
+      }
+      final result = Map<String, Object?>.from(rawResult);
+      final stateVersion = result['stateVersion'];
+      final accepted = result['accepted'];
+      final reasonCode = result['reasonCode'];
+      final message = result['message'];
+      if (stateVersion is! int ||
+          stateVersion < 0 ||
+          accepted is! bool ||
+          reasonCode is! String ||
+          message is! String) {
+        throw const FormatException(
+          'Action deduplication receipt is invalid.',
+        );
+      }
+
+      final key = '${playerId.length}:$playerId$clientActionId';
+      if (restored.containsKey(key)) {
+        throw const FormatException(
+          'Action deduplication checkpoint contains duplicate ids.',
+        );
+      }
+      restored[key] = _DeduplicatedAction(
+        playerId: playerId,
+        clientActionId: clientActionId,
+        baseVersion: baseVersion,
+        action: List<int>.unmodifiable(decodedAction),
+        outcome: ProtocolActionOutcome(
+          result: ActionResult(
+            clientActionId: clientActionId,
+            stateVersion: stateVersion,
+            accepted: accepted,
+            reasonCode: reasonCode,
+            message: message,
+          ),
+        ),
+      );
+    }
+
+    _entries
+      ..clear()
+      ..addAll(restored);
+  }
+
   ProtocolActionOutcome process({
     required String playerId,
     required ActionRequest request,
@@ -68,6 +195,8 @@ final class ActionRequestDeduplicator {
 
     final outcome = apply();
     _entries[key] = _DeduplicatedAction(
+      playerId: playerId,
+      clientActionId: request.clientActionId,
       baseVersion: request.baseVersion,
       action: List.unmodifiable(request.action),
       outcome: outcome,
@@ -89,11 +218,15 @@ final class ActionRequestDeduplicator {
 
 final class _DeduplicatedAction {
   const _DeduplicatedAction({
+    required this.playerId,
+    required this.clientActionId,
     required this.baseVersion,
     required this.action,
     required this.outcome,
   });
 
+  final String playerId;
+  final String clientActionId;
   final int baseVersion;
   final List<int> action;
   final ProtocolActionOutcome outcome;
