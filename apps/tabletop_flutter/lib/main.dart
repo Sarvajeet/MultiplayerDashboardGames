@@ -607,31 +607,32 @@ class _ControllerJoinScreenState extends State<ControllerJoinScreen> {
           'Secure seat credentials are unavailable. Reconnect before sending a move.',
         );
       }
-      pending = _PendingTabletopAction(
+      final queued = _PendingTabletopAction(
         clientActionId:
             'phone-${DateTime.now().microsecondsSinceEpoch}-${++_actionSequence}',
         baseVersion: snapshot.stateVersion,
         encodedAction: encodedAction,
       );
+      pending = queued;
       await _pendingStore.save(TabletopPendingAction(
         gameId: credential.gameId,
         sessionId: credential.sessionId,
         seatId: credential.seatId,
-        clientActionId: pending.clientActionId,
-        baseVersion: pending.baseVersion,
-        encodedAction: pending.encodedAction,
+        clientActionId: queued.clientActionId,
+        baseVersion: queued.baseVersion,
+        encodedAction: queued.encodedAction,
       ));
       journaled = true;
       if (!mounted) return;
 
       setState(() {
-        _pendingAction = pending;
+        _pendingAction = queued;
         _status = 'Sending move…';
       });
       await client.submitAction(
-        baseVersion: pending.baseVersion,
-        encodedAction: pending.encodedAction,
-        clientActionId: pending.clientActionId,
+        baseVersion: queued.baseVersion,
+        encodedAction: queued.encodedAction,
+        clientActionId: queued.clientActionId,
       );
     } catch (error) {
       if (mounted) {
