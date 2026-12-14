@@ -29,6 +29,7 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
     int Function()? nowMicros,
     this.protocolMajor = 1,
     this.onActionApplied,
+    this.onActionProcessed,
     ActionRequestDeduplicator? deduplicator,
   })  : projector = ProtocolSessionProjector(
           session: session,
@@ -71,6 +72,7 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
   final int Function() nowMicros;
   final int protocolMajor;
   final ProtocolActionAppliedHandler<S, A, PV, IV>? onActionApplied;
+  final Future<void> Function()? onActionProcessed;
   final AuthoritativeActionEndpoint<S, A, PV, IV>? _actionEndpoint;
 
   final StreamController<Object> _errors = StreamController<Object>();
@@ -169,6 +171,22 @@ final class ProtocolSessionGateway<S, A, PV, IV> {
     }
 
     final outcome = _actionEndpoint.processDetailedActionRequest(body);
+
+    // The authoritative state and deduplication receipt must be durable before
+    // the client receives an acknowledgement. A failed checkpoint closes this
+    // connection without acknowledging; a retry can safely persist the same
+    // receipt and then receive the original result.
+    try {
+      await onActionProcessed?.call();
+    } catch (error, stackTrace) {
+      if (!_errors.isClosed) _errors.add(error);
+      await peer.close(
+        code: 1011,
+        reason: 'Could not persist the authoritative action checkpoint',
+      );
+      return;
+    }
+
     await _sendBody(
       outcome.result,
       acknowledgement: envelope.sequence,
