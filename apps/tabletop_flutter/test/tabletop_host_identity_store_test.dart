@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tabletop_flutter/tabletop_checkpoint_protection.dart';
 import 'package:tabletop_flutter/tabletop_host_identity_store.dart';
@@ -97,6 +98,69 @@ void main() {
       expectedCertificateSha256: fingerprint,
     );
     expect(restored?.certificateSha256, fingerprint);
+  });
+
+  test('rebinds a TLS listener after restart with the stored certificate pin', () async {
+    final store = TabletopHostIdentityStore(secureStore: secureStore);
+    await store.save(
+      certificatePem: certificatePem,
+      privateKeyPem: privateKeyPem,
+    );
+    final expectedFingerprint =
+        TabletopHostSecurity.certificateFingerprint(certificatePem);
+    final initialIdentity = await store.loadForFingerprint(
+      expectedCertificateSha256: expectedFingerprint,
+    );
+    final firstServer = await SecureServerSocket.bind(
+      InternetAddress.loopbackIPv4,
+      0,
+      TabletopHostSecurity.securityContextFromPem(
+        certificatePem: initialIdentity!.certificatePem,
+        privateKeyPem: initialIdentity.privateKeyPem,
+      ),
+    );
+    final port = firstServer.port;
+    await firstServer.close();
+
+    // Simulate a new app process by creating a fresh store and TLS context.
+    final restoredIdentity = await TabletopHostIdentityStore(
+      secureStore: secureStore,
+    ).loadForFingerprint(
+      expectedCertificateSha256: expectedFingerprint,
+    );
+    final restoredServer = await SecureServerSocket.bind(
+      InternetAddress.loopbackIPv4,
+      port,
+      TabletopHostSecurity.securityContextFromPem(
+        certificatePem: restoredIdentity!.certificatePem,
+        privateKeyPem: restoredIdentity.privateKeyPem,
+      ),
+    );
+    SecureSocket? acceptedSocket;
+    final acceptedFuture = restoredServer.first.then((socket) {
+      acceptedSocket = socket;
+      return socket;
+    });
+    String? observedFingerprint;
+    final client = await SecureSocket.connect(
+      'localhost',
+      port,
+      onBadCertificate: (certificate) {
+        observedFingerprint = sha256.convert(certificate.der).toString();
+        return observedFingerprint == expectedFingerprint;
+      },
+    );
+
+    try {
+      await acceptedFuture.timeout(const Duration(seconds: 3));
+      expect(client.isSecure, isTrue);
+      expect(observedFingerprint, expectedFingerprint);
+      expect(restoredIdentity.certificateSha256, expectedFingerprint);
+    } finally {
+      await client.close();
+      await acceptedSocket?.close();
+      await restoredServer.close();
+    }
   });
 
   test('rejects a saved identity that belongs to a different table pin', () async {
