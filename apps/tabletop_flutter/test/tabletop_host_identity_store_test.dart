@@ -84,6 +84,36 @@ void main() {
     );
   });
 
+  test('loads identity only when its certificate matches the saved table pin', () async {
+    final store = TabletopHostIdentityStore(secureStore: secureStore);
+    await store.save(
+      certificatePem: certificatePem,
+      privateKeyPem: privateKeyPem,
+    );
+    final fingerprint =
+        TabletopHostSecurity.certificateFingerprint(certificatePem);
+
+    final restored = await store.loadForFingerprint(
+      expectedCertificateSha256: fingerprint,
+    );
+    expect(restored?.certificateSha256, fingerprint);
+  });
+
+  test('rejects a saved identity that belongs to a different table pin', () async {
+    final store = TabletopHostIdentityStore(secureStore: secureStore);
+    await store.save(
+      certificatePem: certificatePem,
+      privateKeyPem: privateKeyPem,
+    );
+
+    await expectLater(
+      store.loadForFingerprint(
+        expectedCertificateSha256: '0' * 64,
+      ),
+      throwsStateError,
+    );
+  });
+
   test('delete clears the saved identity', () async {
     final store = TabletopHostIdentityStore(secureStore: secureStore);
     await store.save(
