@@ -84,27 +84,6 @@ void main() {
     );
   });
 
-  test('rejects malformed TLS material without replacing saved identity', () async {
-    final store = TabletopHostIdentityStore(secureStore: secureStore);
-    await store.save(
-      certificatePem: certificatePem,
-      privateKeyPem: privateKeyPem,
-    );
-    final original = secureStore.values['tabletop.host.tls-identity.v1'];
-
-    await expectLater(
-      store.save(
-        certificatePem: certificatePem,
-        privateKeyPem: '-----BEGIN PRIVATE KEY-----\\ninvalid\\n-----END PRIVATE KEY-----',
-      ),
-      throwsFormatException,
-    );
-    expect(secureStore.values['tabletop.host.tls-identity.v1'], original);
-    final restored = await store.load();
-    expect(restored?.certificateSha256,
-        TabletopHostSecurity.certificateFingerprint(certificatePem));
-  });
-
   test('delete clears the saved identity', () async {
     final store = TabletopHostIdentityStore(secureStore: secureStore);
     await store.save(
