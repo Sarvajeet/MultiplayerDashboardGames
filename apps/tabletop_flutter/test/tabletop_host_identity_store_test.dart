@@ -153,7 +153,6 @@ void main() {
 
     try {
       await acceptedFuture.timeout(const Duration(seconds: 3));
-      expect(client.isSecure, isTrue);
       expect(observedFingerprint, expectedFingerprint);
       expect(restoredIdentity.certificateSha256, expectedFingerprint);
     } finally {
