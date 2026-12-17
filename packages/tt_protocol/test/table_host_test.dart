@@ -546,15 +546,12 @@ void main() {
     final certificate = await File('test/fixtures/localhost-cert.pem').readAsBytes();
     final privateKey = await File('test/fixtures/localhost-key.pem').readAsBytes();
     final certificatePem = utf8.decode(certificate);
+    final encodedCertificate = certificatePem
+        .split('\n')
+        .where((line) => !line.startsWith('-----'))
+        .join();
     final fingerprint = sha256.convert(
-      base64.decode(
-        base64.normalize(
-          RegExp(r'-----BEGIN CERTIFICATE-----([\s\S]+?)-----END CERTIFICATE-----')
-              .firstMatch(certificatePem)!
-              .group(1)!
-              .replaceAll(RegExp(r'\s'), ''),
-        ),
-      ),
+      base64.decode(base64.normalize(encodedCertificate)),
     ).toString();
     final serverContext = SecurityContext()
       ..useCertificateChainBytes(certificate)
