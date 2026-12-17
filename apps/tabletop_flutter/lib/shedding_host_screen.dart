@@ -129,10 +129,22 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
           'No saved ${widget.launch.info.name} table was found on this device.',
         );
       }
+      final metadata = Map<String, Object?>.from(
+        selectedSnapshot['metadata'] as Map,
+      );
+      final savedFingerprint = metadata['certificateSha256'];
+      if (savedFingerprint is! String) {
+        throw const FormatException(
+          'Saved table does not contain its TLS certificate fingerprint.',
+        );
+      }
       var certificatePem = _certificate.text.trim();
       var privateKeyPem = _privateKey.text.trim();
       if (certificatePem.isEmpty || privateKeyPem.isEmpty) {
-        final identity = await TabletopHostIdentityStore.secure().load();
+        final identity = await TabletopHostIdentityStore.secure()
+            .loadForFingerprint(
+          expectedCertificateSha256: savedFingerprint,
+        );
         if (identity == null) {
           throw StateError(
             'No saved TLS host identity. Enter the certificate and private key once to enable automatic recovery.',
@@ -145,14 +157,17 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
       }
       final fingerprint =
           TabletopHostSecurity.certificateFingerprint(certificatePem);
+      if (fingerprint !=
+          TabletopHostSecurity.normalizeFingerprint(savedFingerprint)) {
+        throw StateError(
+          'The supplied TLS certificate does not match this table\'s saved pin.',
+        );
+      }
       final securityContext = TabletopHostSecurity.securityContextFromPem(
         certificatePem: certificatePem,
         privateKeyPem: privateKeyPem,
       );
       final advertisedHost = await _discoverLanAddress();
-      final metadata = Map<String, Object?>.from(
-        selectedSnapshot['metadata'] as Map,
-      );
       final savedHostUri = Uri.parse(metadata['hostUri'] as String);
       runtime = await SheddingHostRuntime.restoreFromCheckpoint(
         launch: widget.launch,
