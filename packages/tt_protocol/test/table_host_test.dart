@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:crypto';
+import 'package:crypto/crypto.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
