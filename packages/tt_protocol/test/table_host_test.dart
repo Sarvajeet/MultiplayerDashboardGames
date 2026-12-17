@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:crypto';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -531,6 +532,153 @@ void main() {
       );
       expect(restoredGame.state, 1);
       expect(restoredGame.stateVersion, firstReceipt.stateVersion);
+    } finally {
+      await firstIncoming.cancel();
+      await resumedIncoming?.cancel();
+      await firstPeer.close();
+      await resumedPeer?.close();
+      await firstHost.close();
+      await restoredHost?.close();
+    }
+  });
+
+  test('TLS host restart preserves pinned identity and phone resume', () async {
+    final certificate = await File('test/fixtures/localhost-cert.pem').readAsBytes();
+    final privateKey = await File('test/fixtures/localhost-key.pem').readAsBytes();
+    final certificatePem = utf8.decode(certificate);
+    final fingerprint = sha256.convert(
+      base64.decode(
+        base64.normalize(
+          RegExp(r'-----BEGIN CERTIFICATE-----([\\s\\S]+?)-----END CERTIFICATE-----')
+              .firstMatch(certificatePem)!
+              .group(1)!
+              .replaceAll(RegExp(r'\\s'), ''),
+        ),
+      ),
+    ).toString();
+    final serverContext = SecurityContext()
+      ..useCertificateChainBytes(certificate)
+      ..usePrivateKeyBytes(privateKey);
+    final session = _game();
+    final firstHost = await ProtocolTableHost.bind<int, _Action, int, String>(
+      session: session,
+      encoder: _encoder(),
+      decodeAction: (_) => _Action.increment,
+      nowEpochMs: () => 105,
+      randomBytes: _deterministicRandom(),
+      address: InternetAddress.loopbackIPv4,
+      securityContext: serverContext,
+    );
+    final invite = firstHost.invitePlayer(
+      playerId: 'player-a',
+      nowEpochMs: 105,
+    );
+    final uri = Uri(
+      scheme: 'wss',
+      host: 'localhost',
+      port: firstHost.port,
+      path: '/ws',
+    );
+    CertificateValidator pin(String expected) => (certificate) =>
+        sha256.convert(certificate.der).toString() == expected;
+
+    final firstTransport = await WebSocketClient.connect(
+      uri,
+      certificateValidator: pin(fingerprint),
+    );
+    final firstPeer = ProtocolPeer(firstTransport);
+    final firstIncoming = StreamIterator<Envelope>(firstPeer.messages);
+    ProtocolTableHost<int, _Action, int, String>? restoredHost;
+    ProtocolPeer? resumedPeer;
+    StreamIterator<Envelope>? resumedIncoming;
+    try {
+      expect(firstTransport.isSecure, isTrue);
+      expect(await firstIncoming.moveNext(), isTrue);
+      final challenge = firstIncoming.current.body as Challenge;
+      await firstPeer.send(Envelope(
+        protocolMajor: 1,
+        sequence: 1,
+        acknowledgement: firstIncoming.current.sequence,
+        body: Hello(
+          clientVersion: '0.1.0',
+          minProtocolMajor: 1,
+          maxProtocolMajor: 1,
+          pairingTicketId: invite.ticketId,
+          challengeId: challenge.challengeId,
+          pairingProof: PairingAuthority.createProof(
+            invite: invite,
+            challenge: challenge,
+            protocolMajor: 1,
+          ),
+        ),
+      ));
+      expect(await firstIncoming.moveNext(), isTrue);
+      final firstWelcome = firstIncoming.current.body as Welcome;
+      final pairingSnapshot = firstHost.pairingAuthority.exportSnapshot();
+      await firstIncoming.cancel();
+      await firstPeer.close();
+      await firstHost.close();
+
+      final restoredAuthority = PairingAuthority.restoreSnapshot(
+        snapshot: pairingSnapshot,
+        nowEpochMs: 108,
+        randomBytes: _deterministicRandom(),
+      );
+      restoredHost = await ProtocolTableHost.bind<int, _Action, int, String>(
+        session: session,
+        encoder: _encoder(),
+        decodeAction: (_) => _Action.increment,
+        nowEpochMs: () => 109,
+        randomBytes: _deterministicRandom(),
+        restoredPairingAuthority: restoredAuthority,
+        address: InternetAddress.loopbackIPv4,
+        securityContext: SecurityContext()
+          ..useCertificateChainBytes(certificate)
+          ..usePrivateKeyBytes(privateKey),
+      );
+      expect(restoredHost.isSecure, isTrue);
+
+      final resumedTransport = await WebSocketClient.connect(
+        Uri(
+          scheme: 'wss',
+          host: 'localhost',
+          port: restoredHost.port,
+          path: '/ws',
+        ),
+        certificateValidator: pin(fingerprint),
+      );
+      resumedPeer = ProtocolPeer(resumedTransport);
+      resumedIncoming = StreamIterator<Envelope>(resumedPeer.messages);
+      expect(await resumedIncoming.moveNext(), isTrue);
+      await resumedPeer.send(Envelope(
+        protocolMajor: 1,
+        sequence: 1,
+        acknowledgement: resumedIncoming.current.sequence,
+        body: Hello(
+          clientVersion: '0.1.0',
+          minProtocolMajor: 1,
+          maxProtocolMajor: 1,
+          sessionToken: firstWelcome.sessionToken,
+        ),
+      ));
+      expect(await resumedIncoming.moveNext(), isTrue);
+      final resumedWelcome = resumedIncoming.current.body as Welcome;
+      expect(resumedWelcome.sessionId, firstWelcome.sessionId);
+      expect(resumedWelcome.seatId, firstWelcome.seatId);
+      expect(resumedWelcome.sessionToken, isNot(firstWelcome.sessionToken));
+
+      await expectLater(
+        WebSocketClient.connect(
+          Uri(
+            scheme: 'wss',
+            host: 'localhost',
+            port: restoredHost.port,
+            path: '/ws',
+          ),
+          certificateValidator: pin('0' * 64),
+        ),
+        throwsA(anything),
+      );
     } finally {
       await firstIncoming.cancel();
       await resumedIncoming?.cancel();
