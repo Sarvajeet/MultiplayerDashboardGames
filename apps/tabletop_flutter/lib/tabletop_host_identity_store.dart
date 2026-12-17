@@ -68,7 +68,7 @@ final class TabletopHostIdentityStore {
 
   Future<TabletopHostIdentity?> load() async {
     final stored = await _secureStore.read(storageKey);
-    if (stored == null) return null;
+    if (stored == null || stored.isEmpty) return null;
     try {
       final decoded = jsonDecode(
         utf8.decode(base64Url.decode(base64Url.normalize(stored))),
