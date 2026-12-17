@@ -10,6 +10,7 @@ import 'package:tt_catalogue/tt_catalogue.dart';
 import 'package:tt_trick_taking/tt_trick_taking.dart';
 
 import 'tabletop_host_security.dart';
+import 'tabletop_host_identity_store.dart';
 import 'tabletop_checkpoint_store.dart';
 import 'saved_tables_panel.dart';
 import 'trick_taking_host_runtime.dart';
@@ -154,8 +155,20 @@ class _TrickTakingHostSetupScreenState
         );
       }
 
-      final certificatePem = _certificate.text.trim();
-      final privateKeyPem = _privateKey.text.trim();
+      var certificatePem = _certificate.text.trim();
+      var privateKeyPem = _privateKey.text.trim();
+      if (certificatePem.isEmpty || privateKeyPem.isEmpty) {
+        final identity = await TabletopHostIdentityStore.secure().load();
+        if (identity == null) {
+          throw StateError(
+            'No saved TLS host identity. Enter the certificate and private key once to enable automatic recovery.',
+          );
+        }
+        certificatePem = identity.certificatePem;
+        privateKeyPem = identity.privateKeyPem;
+        _certificate.text = certificatePem;
+        _privateKey.text = privateKeyPem;
+      }
       final fingerprint =
           TabletopHostSecurity.certificateFingerprint(certificatePem);
       final securityContext = TabletopHostSecurity.securityContextFromPem(
@@ -215,6 +228,10 @@ class _TrickTakingHostSetupScreenState
       final fingerprint =
           TabletopHostSecurity.certificateFingerprint(certificatePem);
       final securityContext = TabletopHostSecurity.securityContextFromPem(
+        certificatePem: certificatePem,
+        privateKeyPem: privateKeyPem,
+      );
+      await TabletopHostIdentityStore.secure().save(
         certificatePem: certificatePem,
         privateKeyPem: privateKeyPem,
       );
