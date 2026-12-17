@@ -549,10 +549,10 @@ void main() {
     final fingerprint = sha256.convert(
       base64.decode(
         base64.normalize(
-          RegExp(r'-----BEGIN CERTIFICATE-----([\\s\\S]+?)-----END CERTIFICATE-----')
+          RegExp(r'-----BEGIN CERTIFICATE-----([\s\S]+?)-----END CERTIFICATE-----')
               .firstMatch(certificatePem)!
               .group(1)!
-              .replaceAll(RegExp(r'\\s'), ''),
+              .replaceAll(RegExp(r'\s'), ''),
         ),
       ),
     ).toString();
