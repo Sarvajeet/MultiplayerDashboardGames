@@ -110,5 +110,24 @@ final class TabletopHostIdentityStore {
     }
   }
 
+  /// Loads the saved identity only when it matches the pin stored in a
+  /// table checkpoint. This prevents accidentally resuming with a different
+  /// host identity before a socket is opened.
+  Future<TabletopHostIdentity?> loadForFingerprint({
+    required String expectedCertificateSha256,
+  }) async {
+    final expected = TabletopHostSecurity.normalizeFingerprint(
+      expectedCertificateSha256,
+    );
+    final identity = await load();
+    if (identity == null) return null;
+    if (identity.certificateSha256 != expected) {
+      throw StateError(
+        'Saved TLS identity does not match this table\'s pinned certificate.',
+      );
+    }
+    return identity;
+  }
+
   Future<void> delete() => _secureStore.write(storageKey, '');
 }
