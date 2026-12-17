@@ -11,6 +11,7 @@ import 'package:tt_shedding/tt_shedding.dart';
 
 import 'shedding_host_runtime.dart';
 import 'tabletop_host_security.dart';
+import 'tabletop_host_identity_store.dart';
 import 'tabletop_checkpoint_store.dart';
 import 'saved_tables_panel.dart';
 
@@ -128,8 +129,20 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
           'No saved ${widget.launch.info.name} table was found on this device.',
         );
       }
-      final certificatePem = _certificate.text.trim();
-      final privateKeyPem = _privateKey.text.trim();
+      var certificatePem = _certificate.text.trim();
+      var privateKeyPem = _privateKey.text.trim();
+      if (certificatePem.isEmpty || privateKeyPem.isEmpty) {
+        final identity = await TabletopHostIdentityStore.secure().load();
+        if (identity == null) {
+          throw StateError(
+            'No saved TLS host identity. Enter the certificate and private key once to enable automatic recovery.',
+          );
+        }
+        certificatePem = identity.certificatePem;
+        privateKeyPem = identity.privateKeyPem;
+        _certificate.text = certificatePem;
+        _privateKey.text = privateKeyPem;
+      }
       final fingerprint =
           TabletopHostSecurity.certificateFingerprint(certificatePem);
       final securityContext = TabletopHostSecurity.securityContextFromPem(
@@ -187,6 +200,10 @@ class _SheddingHostSetupScreenState extends State<SheddingHostSetupScreen> {
       final fingerprint =
           SheddingHostRuntime.certificateFingerprint(certificatePem);
       final securityContext = SheddingHostRuntime.securityContextFromPem(
+        certificatePem: certificatePem,
+        privateKeyPem: privateKeyPem,
+      );
+      await TabletopHostIdentityStore.secure().save(
         certificatePem: certificatePem,
         privateKeyPem: privateKeyPem,
       );
