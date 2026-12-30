@@ -66,7 +66,7 @@ void main() {
         certificateSha256: fingerprint,
         advertisedHost: 'localhost',
         bindAddress: InternetAddress.loopbackIPv4,
-        path: '/ws',
+        path: '/hearts/socket',
         seed: 42,
       );
 
@@ -145,6 +145,7 @@ void main() {
           bindAddress: InternetAddress.loopbackIPv4,
         );
         expect(restoredRuntime.hostUri.port, uri.port);
+        expect(restoredRuntime.hostUri.path, uri.path);
         expect(restoredRuntime.host.isSecure, isTrue);
 
         final resumedTransport = await WebSocketClient.connect(
