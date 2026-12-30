@@ -122,7 +122,7 @@ final class TrickTakingHostRuntime {
     FileTabletopCheckpointStore? checkpointStore,
     InternetAddress? bindAddress,
     int port = 0,
-    String path = '/ws',
+    String? path,
   }) async {
     final snapshot = await store.load(tableId);
     if (snapshot == null) return null;
