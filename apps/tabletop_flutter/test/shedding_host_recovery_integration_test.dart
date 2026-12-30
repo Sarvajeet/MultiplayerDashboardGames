@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tt_catalogue/tt_catalogue.dart';
 import 'package:tt_protocol/tt_protocol.dart';
+import 'package:tt_transport/tt_transport.dart';
 
 import 'package:tabletop_flutter/shedding_host_runtime.dart';
 import 'package:tabletop_flutter/tabletop_checkpoint_protection.dart';
@@ -71,7 +72,7 @@ void main() {
     final invite = firstRuntime.createSeatInvites().first;
     final invitePayload = jsonDecode(invite.payload) as Map<String, dynamic>;
     final uri = firstRuntime.hostUri;
-    final validator = (certificate) =>
+    bool validator(X509Certificate certificate) =>
         sha256.convert(certificate.der).toString() == fingerprint;
     final firstTransport = await WebSocketClient.connect(
       uri,
