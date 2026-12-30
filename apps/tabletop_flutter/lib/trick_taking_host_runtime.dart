@@ -155,7 +155,7 @@ final class TrickTakingHostRuntime {
     FileTabletopCheckpointStore? checkpointStore,
     InternetAddress? bindAddress,
     int port = 0,
-    String path = '/ws',
+    String? path,
   }) async {
     final rawMetadata = snapshot['metadata'];
     if (rawMetadata is! Map) {
@@ -175,6 +175,25 @@ final class TrickTakingHostRuntime {
     if (fingerprint != savedFingerprint) {
       throw StateError(
         'Host recovery requires the same pinned TLS certificate fingerprint.',
+      );
+    }
+
+    final savedUri = Uri.tryParse(
+      _checkpointString(metadata['hostUri'], 'hostUri'),
+    );
+    if (savedUri == null ||
+        savedUri.scheme != 'wss' ||
+        savedUri.host.isEmpty ||
+        savedUri.port <= 0) {
+      throw const FormatException('Checkpoint host endpoint is invalid.');
+    }
+    final bindPort = port == 0 ? savedUri.port : port;
+    final bindPath = path ?? savedUri.path;
+    if (bindPath.isEmpty || !bindPath.startsWith('/')) {
+      throw ArgumentError.value(
+        bindPath,
+        'path',
+        'Must be an absolute WebSocket path.',
       );
     }
 
@@ -271,8 +290,8 @@ final class TrickTakingHostRuntime {
       decodeAction: TrickTakingWireCodec.decodeAction,
       nowEpochMs: () => DateTime.now().millisecondsSinceEpoch,
       address: bindAddress ?? InternetAddress.anyIPv4,
-      port: port,
-      path: path,
+      port: bindPort,
+      path: bindPath,
       securityContext: securityContext,
       requireTls: true,
       restoredPairingAuthority: pairingAuthority,
@@ -286,7 +305,7 @@ final class TrickTakingHostRuntime {
         scheme: 'wss',
         host: advertisedHost,
         port: protocolHost.port,
-        path: path,
+        path: bindPath,
       ),
       certificateSha256: fingerprint,
       launch: launch,
