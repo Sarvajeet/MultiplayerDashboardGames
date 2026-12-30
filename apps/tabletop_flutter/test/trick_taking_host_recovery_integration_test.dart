@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tt_catalogue/tt_catalogue.dart';
 import 'package:tt_protocol/tt_protocol.dart';
 import 'package:tt_transport/tt_transport.dart';
+import 'package:tt_trick_taking/tt_trick_taking.dart';
 
 import 'package:tabletop_flutter/tabletop_checkpoint_protection.dart';
 import 'package:tabletop_flutter/tabletop_host_identity_store.dart';
@@ -39,7 +40,7 @@ void main() {
   });
 
   test(
-    'restores a hosted trick-taking table and resumes its paired controller',
+    'restores a hosted trick-taking table and replays an acknowledged move once',
     () async {
       final secureStore = _MemorySecureStore();
       final identityStore = TabletopHostIdentityStore(
@@ -115,9 +116,30 @@ void main() {
         expect(await firstIncoming.moveNext(), isTrue);
         final firstWelcome = firstIncoming.current.body as Welcome;
         expect(await firstIncoming.moveNext(), isTrue);
-        final beforeRestart = firstIncoming.current.body as Snapshot;
-        expect(beforeRestart.privateView, isNotEmpty);
-        final savedPrivateHand = List<int>.from(beforeRestart.privateView);
+        final beforeMove = firstIncoming.current.body as Snapshot;
+        expect(beforeMove.privateView, isNotEmpty);
+        expect(beforeMove.legalActions, isNotEmpty);
+
+        // Hearts opens in its simultaneous pass phase. Use an actual legal
+        // encoded command from the authenticated controller snapshot.
+        final actionBytes = List<int>.from(beforeMove.legalActions.first);
+        const actionId = 'hearts-pass-before-host-restart';
+        final request = ActionRequest(
+          clientActionId: actionId,
+          baseVersion: beforeMove.stateVersion,
+          action: actionBytes,
+        );
+        await firstPeer.send(Envelope(
+          protocolMajor: 1,
+          sequence: 2,
+          acknowledgement: firstIncoming.current.sequence,
+          body: request,
+        ));
+
+        expect(await firstIncoming.moveNext(), isTrue);
+        final firstReceipt = firstIncoming.current.body as ActionResult;
+        expect(firstReceipt.clientActionId, actionId);
+        expect(firstReceipt.accepted, isTrue);
         final checkpoint = firstRuntime.createCheckpoint();
 
         await firstIncoming.cancel();
@@ -147,6 +169,7 @@ void main() {
         expect(restoredRuntime.hostUri.port, uri.port);
         expect(restoredRuntime.hostUri.path, uri.path);
         expect(restoredRuntime.host.isSecure, isTrue);
+        expect(restoredRuntime.session.stateVersion, firstReceipt.stateVersion);
 
         final resumedTransport = await WebSocketClient.connect(
           restoredRuntime.hostUri,
@@ -175,8 +198,27 @@ void main() {
         expect(resumedWelcome.sessionToken, isNot(firstWelcome.sessionToken));
         expect(await resumedIncoming.moveNext(), isTrue);
         final afterRestart = resumedIncoming.current.body as Snapshot;
-        expect(afterRestart.privateView, savedPrivateHand);
-        expect(afterRestart.stateVersion, beforeRestart.stateVersion);
+        expect(afterRestart.stateVersion, firstReceipt.stateVersion);
+        expect(afterRestart.privateView, isNotEmpty);
+
+        // The phone did not receive the first receipt before the simulated
+        // disconnect. Replaying the identical request must return that receipt
+        // and must not apply the pass selection a second time.
+        await resumedPeer.send(Envelope(
+          protocolMajor: 1,
+          sequence: 2,
+          acknowledgement: resumedIncoming.current.sequence,
+          body: request,
+        ));
+        expect(await resumedIncoming.moveNext(), isTrue);
+        final replayedReceipt = resumedIncoming.current.body as ActionResult;
+        expect(replayedReceipt.accepted, isTrue);
+        expect(replayedReceipt.clientActionId, firstReceipt.clientActionId);
+        expect(replayedReceipt.stateVersion, firstReceipt.stateVersion);
+        expect(restoredRuntime.session.stateVersion, firstReceipt.stateVersion);
+        expect(await resumedIncoming.moveNext(), isTrue);
+        final replayedSnapshot = resumedIncoming.current.body as Snapshot;
+        expect(replayedSnapshot.stateVersion, firstReceipt.stateVersion);
       } finally {
         await firstIncoming.cancel();
         await resumedIncoming?.cancel();
