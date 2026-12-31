@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tt_catalogue/tt_catalogue.dart';
 import 'package:tt_protocol/tt_protocol.dart';
 import 'package:tt_transport/tt_transport.dart';
-import 'package:tt_trick_taking/tt_trick_taking.dart';
 
 import 'package:tabletop_flutter/tabletop_checkpoint_protection.dart';
 import 'package:tabletop_flutter/tabletop_host_identity_store.dart';
